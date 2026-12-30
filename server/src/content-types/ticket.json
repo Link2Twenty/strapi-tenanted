@@ -1,0 +1,20 @@
+{
+  "kind": "collectionType",
+  "collectionName": "strapi_tenanted_tickets",
+  "info": { "singularName": "ticket", "pluralName": "tickets", "displayName": "Ticket" },
+  "options": { "draftAndPublish": false },
+  "pluginOptions": {
+    "content-manager": { "visible": false },
+    "content-type-builder": { "visible": false }
+  },
+  "attributes": {
+    "hash": { "type": "string", "required": true, "private": true },
+    "tenantId": { "type": "string", "required": true },
+    "userId": { "type": "string", "required": true },
+    "email": { "type": "string", "required": true },
+    "expiresAt": { "type": "datetime", "required": true }
+  },
+  "indexes": [
+    { "name": "strapi_tenanted_tickets_hash_index", "columns": ["hash"], "type": "unique" }
+  ]
+}

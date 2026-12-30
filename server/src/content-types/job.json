@@ -1,0 +1,45 @@
+{
+  "kind": "collectionType",
+  "collectionName": "strapi_tenanted_jobs",
+  "info": {
+    "singularName": "job",
+    "pluralName": "jobs",
+    "displayName": "Scheduled job of a tenant"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {
+    "content-manager": {
+      "visible": false
+    },
+    "content-type-builder": {
+      "visible": false
+    }
+  },
+  "attributes": {
+    "tenantId": {
+      "type": "string",
+      "required": true
+    },
+    "name": {
+      "type": "string",
+      "required": true
+    },
+    "firedAt": {
+      "type": "biginteger",
+      "required": true
+    },
+    "lockedUntil": {
+      "type": "biginteger",
+      "required": true
+    }
+  },
+  "indexes": [
+    {
+      "name": "strapi_tenanted_jobs_tenant_id_name_index",
+      "columns": ["tenant_id", "name"],
+      "type": "unique"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "kind": "collectionType",
+  "collectionName": "strapi_tenanted_hostnames",
+  "info": {
+    "singularName": "hostname",
+    "pluralName": "hostnames",
+    "displayName": "Hostname"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {
+    "content-manager": {
+      "visible": false
+    },
+    "content-type-builder": {
+      "visible": false
+    }
+  },
+  "attributes": {
+    "name": {
+      "type": "string",
+      "required": true
+    },
+    "tenantId": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "indexes": [
+    {
+      "name": "strapi_tenanted_hostnames_name_index",
+      "columns": ["name"],
+      "type": "unique"
+    }
+  ]
+}

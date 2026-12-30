@@ -1,0 +1,38 @@
+import type { Core } from '@strapi/strapi';
+import type { Tenancy } from '../services/tenancy';
+
+type Connection = Core.Strapi['db']['connection'];
+
+/**
+ * Swaps strapi.db.connection for a stand-in that finds the current tenant's connection each time it
+ * is used. Strapi builds every query from this property, raw SQL included, so nothing else has to
+ * know about tenants.
+ */
+export const isolateDatabase = (strapi: Core.Strapi, tenancy: Tenancy) => {
+  const { db } = strapi;
+
+  db.connection = new Proxy((() => undefined) as unknown as Connection, {
+    apply: (_target, _this, args) => Reflect.apply(tenancy.getConnection(), undefined, args),
+    get(_target, key) {
+      const connection = tenancy.getConnection();
+      const value = Reflect.get(connection, key, connection);
+      return typeof value === 'function' ? value.bind(connection) : value;
+    },
+    has: (_target, key) => Reflect.has(tenancy.getConnection(), key),
+    set: (_target, key, value) => Reflect.set(tenancy.getConnection(), key, value),
+  });
+
+  // Strapi prepares each new connection through strapi.db. The control database can need another one at
+  // any time, such as while working for a tenant, and it would hang if that was refused.
+  const { dialect } = db;
+  const initialize = dialect.initialize.bind(dialect);
+  dialect.initialize = (connection) => tenancy.runAsStrapi(() => initialize(connection));
+
+  const destroy = db.destroy.bind(db);
+  db.destroy = async () => {
+    // Work that started when a transaction finished can still be using a tenant's connection
+    await db.settleTransactionHooks();
+    await tenancy.close();
+    await destroy();
+  };
+};

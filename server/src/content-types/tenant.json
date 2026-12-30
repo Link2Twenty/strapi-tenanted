@@ -1,0 +1,75 @@
+{
+  "kind": "collectionType",
+  "collectionName": "strapi_tenanted_tenants",
+  "info": {
+    "singularName": "tenant",
+    "pluralName": "tenants",
+    "displayName": "Tenant"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {
+    "content-manager": {
+      "visible": false
+    },
+    "content-type-builder": {
+      "visible": false
+    }
+  },
+  "attributes": {
+    "tenantId": {
+      "type": "string",
+      "required": true
+    },
+    "state": {
+      "type": "enumeration",
+      "enum": ["provisioning", "ready", "failed", "paused", "deleted", "purging"],
+      "required": true
+    },
+    "previousState": {
+      "type": "string"
+    },
+    "purgeAt": {
+      "type": "datetime"
+    },
+    "isUnused": {
+      "type": "boolean",
+      "default": false
+    },
+    "error": {
+      "type": "text"
+    },
+    "connection": {
+      "type": "text",
+      "private": true
+    },
+    "hasDatabase": {
+      "type": "boolean",
+      "default": false
+    },
+    "storage": {
+      "type": "text",
+      "private": true
+    },
+    "hasStorage": {
+      "type": "boolean",
+      "default": false
+    },
+    "config": {
+      "type": "text",
+      "private": true
+    },
+    "admin": {
+      "type": "text",
+      "private": true
+    }
+  },
+  "indexes": [
+    {
+      "name": "strapi_tenanted_tenants_id_index",
+      "columns": ["tenant_id"],
+      "type": "unique"
+    }
+  ]
+}
