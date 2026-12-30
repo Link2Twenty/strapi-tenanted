@@ -1,5 +1,8 @@
 # Strapi Tenanted
 
+> [!WARNING]
+> **This plugin hasn't been tested in real projects yet.** It has automated tests, but nobody has used it with real customers. Please try it, just not with anything you can't lose, and [tell us how it went](https://github.com/Link2Twenty/strapi-tenanted/issues). That helps when everything worked, too.
+
 Serves many customers ("tenants") from one Strapi 5 app, with a separate database and separate files for each one. The hostname of a request decides which tenant it is for.
 
 - **New tenants through an API**, without a restart. The plugin creates the database and the MySQL user, and sets them up.

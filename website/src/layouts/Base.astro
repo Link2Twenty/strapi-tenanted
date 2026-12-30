@@ -35,6 +35,13 @@ const inDocs = Astro.url.pathname.startsWith(url('docs/'));
   </head>
   <body class:list={{ 'wide-layout': wide }}>
     <a class="skip" href="#content">Skip to content</a>
+    <aside class="disclaimer" aria-label="Disclaimer">
+      <p>
+        <strong>This plugin hasn’t been tested in real projects yet.</strong>
+        Please try it, just not with anything you can’t lose, and
+        <a href={`${repository}/issues`}>tell us how it went</a>.
+      </p>
+    </aside>
     <header class="site-header">
       <div class="wide">
         <a class="wordmark" href={url()}>
