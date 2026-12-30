@@ -1,0 +1,55 @@
+---
+title: Running it locally
+description: Start the playground, a small Strapi app with the plugin installed, a root user and two tenants.
+---
+
+You need Node.js 22 or 24, and Docker for MySQL. Clone [the repository](https://github.com/Link2Twenty/strapi-tenanted), then run these from its root folder:
+
+```bash
+npm install
+npm run dev
+```
+
+This starts MySQL on port 3307, and the playground, a small Strapi app with the plugin installed. The first run sets it up, which takes a minute or so. The tenants are ready a few seconds after Strapi has started.
+
+After that, a change to the plugin's source rebuilds it, migrates the tenants and restarts Strapi.
+
+## Test users
+
+They all have the password `Password123!`.
+
+| Admin panel                          | Email                      | Who it is                 |
+| ------------------------------------ | -------------------------- | ------------------------- |
+| `http://root.localhost:1337/admin`   | `root@example.com`         | The root user             |
+| `http://acme.localhost:1337/admin`   | `admin@acme.example.com`   | The Super Admin of Acme   |
+| `http://globex.localhost:1337/admin` | `admin@globex.example.com` | The Super Admin of Globex |
+
+Browsers open `.localhost` addresses on your own machine. For other tools, set the `Host` header:
+
+```bash
+curl -H 'Host: acme.localhost' http://127.0.0.1:1337/api/courses
+```
+
+## Change the playground
+
+If you change one of its content types, the tenants answer with a `503` until you migrate them:
+
+```bash
+npm run playground:migrate
+```
+
+To start again with new databases, stop the playground and run:
+
+```bash
+npm run playground:reset
+```
+
+## With S3
+
+Set `UPLOAD_PROVIDER` to `aws-s3` in `playground/.env`, reset the playground and start it again. Docker then also runs an S3 server, on port 9010.
+
+## Stop MySQL
+
+It keeps running in Docker when you stop the playground. To stop it, and the S3 server, run `npm run mysql:stop`.
+
+To use a MySQL server of your own, set `MYSQL_HOST`, `MYSQL_PORT` and `MYSQL_ROOT_PASSWORD`. The tests create databases and users on it, and delete them again.

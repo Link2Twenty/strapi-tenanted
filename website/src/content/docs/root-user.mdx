@@ -1,0 +1,39 @@
+---
+title: The root user
+description: Who can manage tenants, and what happens when they open one or leave your team.
+---
+
+A root user is an admin user on the control hostname. The first one is a Super Admin. The **Tenants** page is where they manage tenants.
+
+## Opening a tenant
+
+Click **Open** to go to a tenant's admin panel without an account there. You're signed in as a user called **System Administrator**, who has every permission. The tenant can see that user, and what it changed. The server log says which root user it was.
+
+After 4 hours, you have to open the tenant again. You can change that with [`rootSessionHours`](../settings/#tenants-and-the-root-user).
+
+If a tenant requires MFA for every admin, such as with [strapi-identity](https://link2twenty.github.io/strapi-identity/), you can't open it. That's their choice.
+
+## Letting others manage tenants
+
+To give someone only some of this, create a role on the control hostname. These are under **Strapi tenanted** on its **Plugins** tab:
+
+| Permission                        | What it allows                                                     |
+| --------------------------------- | ------------------------------------------------------------------ |
+| **See tenants**                   | Seeing the list, and which tenants have a problem.                 |
+| **Create tenants**                | Creating tenants, and trying again when that failed.               |
+| **Change hostnames and settings** | Changing a tenant's hostnames and [settings](../tenant-settings/). |
+| **Sign in to tenants**            | Opening a tenant, with every permission there.                     |
+| **Pause and resume tenants**      | Taking a tenant offline and back.                                  |
+| **Delete and restore tenants**    | Deleting a tenant, and restoring it.                               |
+
+A tenant's own admins can't do any of this, whatever permissions they give themselves.
+
+## When someone leaves
+
+Turn off, block or remove their user on the control hostname. They're then signed out of every tenant that they had open, straight away. The same happens if you take away their permission to sign in to tenants.
+
+<Note type="warning">
+
+API tokens that they made inside a tenant keep working. Open the tenants that they worked on, and look under **Settings** > **API Tokens**.
+
+</Note>

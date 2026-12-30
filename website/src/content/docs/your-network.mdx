@@ -1,0 +1,42 @@
+---
+title: Inside your own network
+description: Let your website or another container reach a tenant without leaving your network.
+---
+
+Another container, such as your website, can reach Strapi at an address like `http://strapi:1337`. That address says nothing about the tenant, and `fetch` ignores a `Host` header that you set yourself. So name the tenant in a header instead.
+
+## Turn it on
+
+Set `internalKey` in the [plugin's config](../settings/#where-tenants-are) to a random secret with at least 32 characters, such as from `openssl rand -hex 32`. Then send these headers:
+
+| Header                 | Value                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `X-Strapi-Tenant-Key`  | The `internalKey`.                                                                |
+| `X-Strapi-Tenant-Host` | The tenant's `hostname` or one of their `associatedHostnames`.                    |
+| `X-Strapi-Tenant`      | Instead of the one above: the tenant's ID, or `control` for the control database. |
+
+## With Next.js
+
+This is for a website that has a hostname for each customer. The hostnames have to be in the tenants' [`associatedHostnames`](../hostnames/).
+
+```ts
+import { headers } from 'next/headers';
+
+// Only for code that runs on the server. The key must not reach the browser.
+export const fetchFromStrapi = async (path: string, init: RequestInit = {}) => {
+  const requestHeaders = new Headers(init.headers);
+  requestHeaders.set('X-Strapi-Tenant-Host', (await headers()).get('host') ?? '');
+  requestHeaders.set('X-Strapi-Tenant-Key', process.env.TENANT_KEY!);
+
+  // STRAPI_URL is http://strapi:1337
+  return fetch(`${process.env.STRAPI_URL}${path}`, { ...init, headers: requestHeaders });
+};
+```
+
+## Be careful with
+
+- **Caches.** Every tenant has the same address here. Next.js includes the headers in the key of its `fetch` cache, and Strapi's answers have a `Vary` header for other caches. If you cache something yourself, for example with `unstable_cache` or in Redis, add the tenant to the key.
+- **`X-Strapi-Tenant`.** Never fill it with something that came from a visitor, because it can lead to the control database. A visitor's hostname in `X-Strapi-Tenant-Host` can't.
+- **Images.** Browsers can't send the key, and neither can Next.js's image optimiser. Use the tenant's public `hostname` for files.
+
+The key only chooses the tenant. Requests still need an API token or a user, like they do on a hostname.

@@ -1,0 +1,66 @@
+---
+title: Creating tenants
+description: Add a tenant from the admin panel or from a script, and give its first admin user a way in.
+---
+
+You can create a tenant on the **Tenants** page or with the [HTTP API](../development/http-api/). Both do the same, without a restart, and the other tenants aren't affected.
+
+<Screenshot
+  name="create"
+  alt="The form for creating a tenant, with an ID, hostnames, own settings and the first admin user"
+/>
+
+## From a script
+
+1. Sign in on the control hostname, and go to **Settings** > **API Tokens**.
+2. Create a token of the type **Custom**, and allow the actions that you need under **Strapi-tenanted**.
+3. Send a request to the control hostname:
+
+   ```bash
+   curl https://root.example.com/api/strapi-tenanted/tenants \
+     -H "Authorization: Bearer $API_TOKEN" \
+     -H 'Content-Type: application/json' \
+     -d '{
+       "id": "acme",
+       "hostname": "cms.acme.com",
+       "associatedHostnames": ["app.acme.com"],
+       "admin": { "email": "ann@acme.com", "firstname": "Ann", "lastname": "Lee" }
+     }'
+   ```
+
+The answer comes straight away, with the status `provisioning`. Setting the tenant up takes a few seconds, so ask for `GET /api/strapi-tenanted/tenants/acme` until the `status` is `ready` or `failed`. If it's `failed`, the `error` says why, and you can [try again](../development/http-api/#tenants).
+
+<Note type="warning">
+
+Only let people and scripts create and change tenants if you would trust them with the server. They can choose how emails are sent, and some email providers can be told to run a program.
+
+</Note>
+
+## Fields
+
+| Field                 | Required | What it is                                                                                                                 |
+| --------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | Yes      | Up to 24 lowercase letters, numbers and hyphens. It names the database and the folder for files, so it can't be changed.   |
+| `hostname`            | Yes      | [Where their Strapi is](../hostnames/), without the protocol or port.                                                      |
+| `associatedHostnames` | No       | [Others that belong to the tenant](../hostnames/), only for looking them up.                                               |
+| `admin`               | No       | Their [first admin user](#the-first-admin-user).                                                                           |
+| `config`              | No       | [Settings of their own](../tenant-settings/).                                                                              |
+| `connection`          | No       | A database that they already have: `database`, `user`, `password`, and `host` and `port` if they are different from yours. |
+| `storage`             | No       | Settings for [where their files go](../files/#in-s3-or-with-another-provider), such as the name of a bucket.               |
+
+If you leave out `connection`, the plugin creates a database and a MySQL user that can only open that one. The last three fields can hold passwords, so they are stored encrypted and never sent back.
+
+## The first admin user
+
+They get every permission in the new tenant. There are two ways to give them a password:
+
+- **Let them choose one.** This is what happens if you leave the password out. You get a link that works as soon as the tenant is ready. It isn't shown again, so copy it.
+- **Choose one for them.** They can sign in straight away. The password is only stored as a hash, so pass it on in a safe way.
+
+Without an `admin`, only the root user can get in. They can [open the tenant](../root-user/) and invite someone.
+
+## How many at once
+
+A second Strapi process sets each tenant up, and stops when it's done. At most two of them run at a time, and other new tenants wait for their turn. Each one needs about 250 MB of memory.
+
+If one takes longer than 10 minutes, it's stopped and the tenant gets the status `failed`. Trying again continues from there. Raise [`provisioning.maxMinutes`](../settings/#creating-tenants) before you add a customer with a very large database.

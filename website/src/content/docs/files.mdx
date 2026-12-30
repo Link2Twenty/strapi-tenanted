@@ -1,0 +1,121 @@
+---
+title: Files
+description: Keep each tenant's uploads in a folder or a bucket of their own.
+---
+
+Tenants never share a place for their files. The folder or bucket of a new tenant is created along with their database.
+
+## On disk
+
+With Strapi's default storage, each tenant has a whole public folder:
+
+```
+tenants/
+  acme/public/uploads/      # Acme's media library
+  acme/public/robots.txt    # Only on Acme's hostname
+  globex/public/uploads/
+public/                     # Comes with your app, and is served everywhere
+```
+
+A tenant's hostname looks in their own folder first, and then in your app's `public` folder. Uploads only ever come from the tenant's own folder.
+
+To keep the folders somewhere else, such as on a disk of their own, set [`uploads.directory`](../settings/#files). If you have several servers, they all need the same disk, so S3 is usually easier.
+
+## In S3, or with another provider
+
+Set up the upload plugin like in any Strapi project. Then say what is different for each tenant, in the plugin's own config. This gives each tenant a private bucket, with Strapi's own S3 provider:
+
+```ts
+export default ({ env }) => ({
+  upload: {
+    config: {
+      provider: 'aws-s3',
+      providerOptions: {
+        s3Options: {
+          region: 'eu-west-2',
+          // Strapi signs the URLs of private files. This bucket is for the control hostname.
+          params: { ACL: 'private', Bucket: 'my-app-control' },
+        },
+      },
+    },
+  },
+  'strapi-tenanted': {
+    enabled: true,
+    config: {
+      // ...
+      uploads: {
+        // Gets the providerOptions from above, and returns the ones for this tenant
+        providerOptions: ({ id, storage }, { s3Options }) => ({
+          s3Options: {
+            ...s3Options,
+            params: { ...s3Options.params, Bucket: storage?.bucket ?? `my-app-${id}` },
+          },
+        }),
+        // Runs once for each new tenant. Leave it out if you create buckets yourself.
+        async setUp({ storage }, { s3Options }) {
+          if (storage?.bucket) return;
+          await createBucket(new S3Client(s3Options), s3Options.params.Bucket);
+        },
+        // Runs when a deleted tenant is removed for good
+        async tearDown({ storage }, { s3Options }) {
+          if (storage?.bucket) return;
+          await deleteBucket(new S3Client(s3Options), s3Options.params.Bucket);
+        },
+      },
+    },
+  },
+});
+```
+
+`createBucket` and `deleteBucket` are your own functions. These two are safe to run twice, and never give a new tenant a bucket that was left behind:
+
+```ts
+import {
+  CreateBucketCommand,
+  DeleteBucketCommand,
+  DeleteObjectsCommand,
+  HeadBucketCommand,
+  ListObjectsV2Command,
+  S3Client,
+} from '@aws-sdk/client-s3';
+
+// Creating a bucket that you already have can succeed without doing anything, so check first. A new
+// tenant must not get files that were left behind.
+const createBucket = async (client: S3Client, Bucket: string) => {
+  try {
+    await client.send(new HeadBucketCommand({ Bucket }));
+  } catch (error) {
+    if (error.name !== 'NotFound') throw error;
+    await client.send(new CreateBucketCommand({ Bucket }));
+    return;
+  }
+  throw new Error(`The bucket ${Bucket} already exists`);
+};
+
+// Removes a bucket with everything in it. It can run again if it stopped halfway.
+const deleteBucket = async (client: S3Client, Bucket: string) => {
+  try {
+    // A bucket has to be empty first, and S3 lists up to 1000 files at a time
+    for (;;) {
+      const { Contents = [] } = await client.send(new ListObjectsV2Command({ Bucket }));
+      if (Contents.length === 0) break;
+      const Objects = Contents.map(({ Key }) => ({ Key }));
+      const { Errors = [] } = await client.send(
+        new DeleteObjectsCommand({ Bucket, Delete: { Objects } })
+      );
+      if (Errors.length > 0) throw new Error(`Could not delete ${Errors[0].Key}`);
+    }
+    await client.send(new DeleteBucketCommand({ Bucket }));
+  } catch (error) {
+    if (error.name !== 'NoSuchBucket') throw error;
+  }
+};
+```
+
+- **`storage`** is what you sent when you [created the tenant](../creating-tenants/#fields), such as the name of a bucket that a customer already has.
+- **Without `tearDown`**, the files of a deleted tenant stay where they are, and the server log says so.
+- **If you turned on versioning** for the buckets, `tearDown` also has to delete the old versions.
+- **To use folders in one bucket instead**, return `{ ...options, rootPath: id }`. The files are apart, but the same credentials can read all of them.
+- **To see private files in the admin panel**, allow the buckets' addresses in `strapi::security` in `config/middlewares.ts`.
+
+Strapi doesn't start with another provider than the default one until you have set `uploads.providerOptions`, because every tenant would share one place. The plugin is tested with Strapi's local and S3 providers.

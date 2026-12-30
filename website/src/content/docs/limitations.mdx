@@ -1,0 +1,54 @@
+---
+title: What to know first
+description: What doesn't work, what other plugins can get wrong, and what to check before you use Strapi Tenanted for real customers.
+---
+
+Strapi was made for one project with one database. This plugin changes that from the outside, so not everything around it knows that there are several tenants. Read this page before you move real customers.
+
+## Other plugins
+
+The plugin's tests cover most of Strapi's own features. They don't cover other plugins, and these kinds need care:
+
+| Kind of plugin | What goes wrong                                                                                               | What to do                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| **Backups**    | Plugins that ask Strapi for its database only find the control database, so there is no backup of any tenant. | Back up the whole MySQL server, and your tenants' files.                  |
+| **Caching**    | Plugins that store answers by path, such as `/api/courses`, give one tenant's content to the others.          | Add the tenant to the cache key, or cache in front of Strapi by hostname. |
+| **Queues**     | Some libraries run a job as whichever tenant used the queue before.                                           | See [Working with tenants in code](../your-code/#queues).                 |
+
+We saw the first one with `strapi-plugin-backup` 2.0.3, and the second with `strapi-cache` 1.13.2. Both work as they should in a project with one database.
+
+<Note type="warning">
+
+Whatever you use for backups, restore one before you need it, and look for a tenant's content in it. Back up the control database and your encryption key as well. Without those, nobody can open the tenants' databases.
+
+</Note>
+
+[strapi-identity](https://link2twenty.github.io/strapi-identity/) and GraphQL worked when we tried them, but there are no automatic tests for them.
+
+## Things you can't change later
+
+- **The ID** of a tenant.
+- **The database and storage** that you sent when you created a tenant. If their password changes, the plugin has no way to take the new one yet.
+- **A deleted tenant's hostname** stays reserved for 30 days, unless the tenant never worked.
+
+## After an update
+
+Tenants have to be [migrated](../running-it/#update-your-app) after each update of your app. If you forget and a content type has changed, the tenant answers with a `503` and the **Tenants** page says why. If something else changed, such as the permissions of a new plugin, **nothing warns you**.
+
+The plugin replaces parts of Strapi that aren't meant to be replaced. Run its tests before you update Strapi, and don't update both at once.
+
+## Strapi features
+
+| Feature                              | What to expect                                                                         |
+| ------------------------------------ | -------------------------------------------------------------------------------------- |
+| **Data transfer**                    | `strapi transfer` is turned off. Use [export and import](../running-it/#move-content). |
+| **Scheduled releases**               | Not picked up again after a restart.                                                   |
+| **Webhooks on the control hostname** | Never sent. Tenants' own webhooks work.                                                |
+| **Custom order** of entries          | Mixes tenants up. It's an experimental feature that is off by default.                 |
+| **Login rate limits**                | Shared, so attempts at one tenant count for the same email and IP address at another.  |
+| **`/favicon.ico`**                   | The same for every tenant.                                                             |
+| **Enterprise features**              | Not tested.                                                                            |
+
+## Databases
+
+The plugin can only create databases in MySQL. With another database, you have to create one for each tenant yourself, and send how to [connect to it](../creating-tenants/#fields).

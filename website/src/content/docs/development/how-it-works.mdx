@@ -1,0 +1,83 @@
+---
+title: How it works
+description: What happens to a request, what the plugin changes in Strapi, and what it stores.
+---
+
+Strapi builds every query from `strapi.db.connection`. The plugin replaces that property with a stand-in, which looks up the current tenant's connection each time it's used. Raw queries go through it too, so nothing else in Strapi has to know about tenants.
+
+The current tenant is kept in an [`AsyncLocalStorage`](https://nodejs.org/api/async_context.html), which follows a request through everything that it awaits.
+
+## A request, step by step
+
+1. A middleware runs before all others. It finds the tenant by the hostname, or by the [headers](../../your-network/) that a server in the same network sends. That is [`server/src/isolation/requests.ts`](https://github.com/Link2Twenty/strapi-tenanted/blob/main/server/src/isolation/requests.ts).
+2. The list of tenants is in memory, so this doesn't need a query. Each server reads the list again at least every ten seconds while there are requests, and sooner for a hostname that it doesn't know.
+3. The first time, it compares the tenant's tables with the app's content types. If they don't match, the answer is a `503`.
+4. The rest of the request runs as that tenant. Queries, files, emails and settings are looked up for them when they are used.
+5. When the code is done and the answer has been sent, the request's tenant is marked as over. Anything that still uses it gets a `TenantEndedError`.
+
+A request to a control hostname works the same way, with the control database. A query without either one gets a `TenantRequiredError`. This is all in [`server/src/services/tenancy.ts`](https://github.com/Link2Twenty/strapi-tenanted/blob/main/server/src/services/tenancy.ts).
+
+## What else would mix tenants up
+
+Strapi keeps some things in memory, or in one place for the whole app. Each file in [`server/src/isolation`](https://github.com/Link2Twenty/strapi-tenanted/tree/main/server/src/isolation) deals with one of them:
+
+| File               | What it does                                                                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `secrets.ts`       | Gives each tenant token secrets of their own, derived from yours. User IDs start at 1 in every database, so shared ones would let user 5 in everywhere. |
+| `config.ts`        | Puts a tenant's [own settings](../../tenant-settings/) on top of the shared ones.                                                                       |
+| `addresses.ts`     | Puts the tenant's hostname in links.                                                                                                                    |
+| `files.ts`         | Gives each tenant their own public folder and upload provider.                                                                                          |
+| `email.ts`         | Gives a tenant with email settings their own provider.                                                                                                  |
+| `webhooks.ts`      | Reads a tenant's webhooks from their database for each event. Strapi keeps one list in memory.                                                          |
+| `cron.ts`          | Runs scheduled jobs for every tenant.                                                                                                                   |
+| `background.ts`    | Lets Strapi finish what it starts without waiting for it, such as an email for a new password.                                                          |
+| `transfer.ts`      | Turns `strapi transfer` off, because it stops lifecycle hooks for everyone.                                                                             |
+| `first-admin.ts`   | Turns off the page that makes the first visitor a Super Admin.                                                                                          |
+| `root-sessions.ts` | Checks that a root user may still be at a tenant.                                                                                                       |
+| `errors.ts`        | Keeps an error that nobody handled from cutting every tenant off.                                                                                       |
+| `logs.ts`          | Puts the tenant in front of each line in the log.                                                                                                       |
+
+## Setting up a tenant
+
+`POST /tenants` only saves the tenant, and answers. The rest happens in the background, in [`server/src/services/provisioner.ts`](https://github.com/Link2Twenty/strapi-tenanted/blob/main/server/src/services/provisioner.ts):
+
+1. Create the database, and a MySQL user that can only open that one. For a database that the customer brought, check that nobody else uses it.
+2. Prepare the folder or bucket for files.
+3. Start a second Strapi process that is limited to this tenant with `STRAPI_TENANT`. Strapi creates the tables, roles and permissions when it starts, so this doesn't have to do that itself.
+4. Add the first admin user, and the one that the root user signs in as.
+
+Each finished step is saved, so trying again continues from there. While a server works on a tenant, it says so in the control database every minute. After 15 minutes without that, another server can take over.
+
+`strapi-tenanted migrate` runs step 3 for every tenant.
+
+## Scheduled jobs
+
+Every server has the same schedule. When a job starts, each server tries to claim it for one tenant at a time, with a single conditional `UPDATE` in the control database. Only one of them succeeds, so each tenant gets one run, and the servers share the work.
+
+A claim lasts a minute, and is renewed while the job runs. If a server stops halfway, the job can run again at its next time after that. That is in [`server/src/services/jobs.ts`](https://github.com/Link2Twenty/strapi-tenanted/blob/main/server/src/services/jobs.ts).
+
+## Database connections
+
+Every tenant has a pool of connections, and those don't know about each other. [`server/src/utils/connection-limiter.ts`](https://github.com/Link2Twenty/strapi-tenanted/blob/main/server/src/utils/connection-limiter.ts) limits how many are open together. When all of them are in use, whoever has the fewest goes first, idle ones of others are closed, and busy tenants give some of theirs back.
+
+## What is stored
+
+These are in the control database. Strapi creates the tables in every database, but the others stay empty.
+
+| Content type | What it holds                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| `tenant`     | One record for each tenant: the status, and the encrypted database password, storage and settings. |
+| `hostname`   | Every hostname, and whose it is. The first one of a tenant is the main one.                        |
+| `ticket`     | Hashed codes for the **Open** button. Each one works once, for one tenant, for 30 seconds.         |
+| `job`        | When each scheduled job last ran for each tenant.                                                  |
+
+Encrypted values use Strapi's own `admin::encryption`, always with your key, also if a tenant has one of their own.
+
+## When something goes wrong
+
+The plugin refuses access when it can't be sure. Keep that in mind when you change it:
+
+- A query without a tenant fails. It never goes to another database.
+- Changing tenant inside a transaction fails, because Strapi would send the queries to the first one's database.
+- Strapi doesn't start with an upload provider that would put everyone's files in one place.
+- If the control database is down, tenants keep working with the list that is in memory. Root users can't.

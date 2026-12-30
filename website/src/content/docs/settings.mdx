@@ -1,0 +1,65 @@
+---
+title: Settings
+description: Every option for the plugin in config/plugins.ts.
+---
+
+These go in `config` under `strapi-tenanted` in `config/plugins.ts`. Only `controlHostnames` is required, but without `provisioning.connection` you have to bring a database for each tenant yourself.
+
+```ts
+export default ({ env }) => ({
+  'strapi-tenanted': {
+    enabled: true,
+    config: {
+      controlHostnames: ['root.example.com'],
+      internalKey: env('TENANT_KEY'),
+      provisioning: {
+        connection: { user: 'provisioner', password: env('PROVISIONER_PASSWORD') },
+      },
+    },
+  },
+});
+```
+
+## Where tenants are
+
+| Setting            | What it does                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------- |
+| `controlHostnames` | Where root users sign in. No tenant can use these.                                                        |
+| `internalKey`      | Lets other servers in [your network](../your-network/) name a tenant in a header. At least 32 characters. |
+
+## Creating tenants
+
+| Setting                       | Default   | What it does                                                                                                             |
+| ----------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `provisioning.connection`     |           | How to connect as the user that creates databases. It's added to `config/database`, so only list what is different.      |
+| `provisioning.databasePrefix` | `tenant-` | Starts the name of every database and MySQL user that the plugin creates. Up to 8 lowercase letters, numbers or hyphens. |
+| `provisioning.maxMinutes`     | `10`      | How long setting up one tenant can take. After that it's stopped, and you can try again.                                 |
+
+If you change the prefix, also change it in the `GRANT` for that MySQL user.
+
+## Files
+
+| Setting                   | Default   | What it does                                                                                                                                                  |
+| ------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uploads.directory`       | `tenants` | Where the tenants' public folders are, if you use Strapi's default storage. It can't be inside `public`.                                                      |
+| `uploads.providerOptions` |           | A function that returns a tenant's options for your upload provider. Required for every provider except the default one.                                      |
+| `uploads.setUp`           |           | A function that prepares a new tenant's storage, such as by creating a bucket.                                                                                |
+| `uploads.tearDown`        |           | A function that removes the storage of a tenant whose [30 days are over](../pausing-and-deleting/#when-the-30-days-are-over). It has to be able to run twice. |
+
+There is an example with S3 in [Files](../files/#in-s3-or-with-another-provider).
+
+## Connections
+
+These are for each Strapi process.
+
+| Setting          | Default              | What it does                                                                                       |
+| ---------------- | -------------------- | -------------------------------------------------------------------------------------------------- |
+| `pool`           | `{ min: 0, max: 5 }` | The database connections of one tenant. `max` also limits how much of the server they can use.     |
+| `maxConnections` | `100`                | The connections of all tenants together. MySQL allows 151 by default, for everything that uses it. |
+
+## Tenants and the root user
+
+| Setting              | Default | What it does                                                                        |
+| -------------------- | ------- | ----------------------------------------------------------------------------------- |
+| `keepDeletedForDays` | `30`    | How long you can restore a deleted tenant. At least 1.                              |
+| `rootSessionHours`   | `4`     | How long a root user stays signed in to a tenant that they [opened](../root-user/). |

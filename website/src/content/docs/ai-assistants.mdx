@@ -1,0 +1,34 @@
+---
+title: AI assistants
+description: Let an AI assistant look after tenants, through Strapi's own MCP server.
+---
+
+Strapi has an [MCP server](https://docs.strapi.io/cms/features/strapi-mcp-server) for AI assistants, at `/mcp`. If you turn it on, each hostname has its own:
+
+- **On a tenant's hostname**, it only knows that tenant's content and files.
+- **On the control hostname**, with an Admin token of a root user, it can also manage tenants.
+
+| Tool                       | Permission                    | What it does                                                          |
+| -------------------------- | ----------------------------- | --------------------------------------------------------------------- |
+| `tenants_list`             | See tenants                   | Lists tenants, with a status filter and a search on IDs and hostnames |
+| `tenants_get`              | See tenants                   | Shows one tenant, and why setting it up failed                        |
+| `tenants_check_health`     | See tenants                   | Finds the tenants that don't work                                     |
+| `tenants_create`           | Create tenants                | Creates a tenant, without a first admin user                          |
+| `tenants_retry`            | Create tenants                | Continues with a tenant that failed                                   |
+| `tenants_update_hostnames` | Change hostnames and settings | Changes a tenant's hostnames                                          |
+| `tenants_pause`            | Pause and resume tenants      | Takes a tenant offline                                                |
+| `tenants_resume`           | Pause and resume tenants      | Starts a paused tenant again                                          |
+| `tenants_restore`          | Delete and restore tenants    | Brings a deleted tenant back                                          |
+
+An assistant only sees the tools that its token has the permission for. To connect Claude Code, for example:
+
+```bash
+claude mcp add strapi-tenants --transport http https://root.example.com/mcp \
+  -H "Authorization: Bearer YOUR_ADMIN_TOKEN"
+```
+
+## What is left out
+
+- **Deleting a tenant**, because it affects a whole customer. A person does that on the **Tenants** page.
+- **Signing in to a tenant, and the link for its first admin user.** Whoever has one of those can get in, so they shouldn't be in a conversation.
+- **Passwords and a tenant's own settings**, for the same reason. Use the [HTTP API](../development/http-api/) for those.

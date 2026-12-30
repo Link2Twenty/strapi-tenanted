@@ -1,0 +1,100 @@
+---
+title: HTTP API
+description: The endpoints for managing tenants, with what they accept and return.
+---
+
+Every path starts with `/api/strapi-tenanted`, and only works on the control hostname, or [from inside your network](../../your-network/) with `X-Strapi-Tenant: control`.
+
+Send an API token as `Authorization: Bearer <token>`. The **Tenants** page uses the same endpoints without `/api`, with the session of the root user.
+
+A successful response has this shape:
+
+```json
+{ "data": {} }
+```
+
+## Tenants
+
+| Endpoint                    | Body                                         | What it does                                                        |
+| --------------------------- | -------------------------------------------- | ------------------------------------------------------------------- |
+| `GET /tenants`              |                                              | Lists all tenants.                                                  |
+| `GET /tenants/:id`          |                                              | Shows one tenant.                                                   |
+| `POST /tenants`             | The [fields](../../creating-tenants/#fields) | Creates a tenant.                                                   |
+| `PUT /tenants/:id`          | `hostname`, `associatedHostnames`, `config`  | Changes what you send. A list of hostnames replaces the whole list. |
+| `POST /tenants/:id/retry`   |                                              | Continues with a tenant that failed or was interrupted.             |
+| `POST /tenants/:id/pause`   |                                              | [Pauses](../../pausing-and-deleting/) a tenant.                     |
+| `POST /tenants/:id/resume`  |                                              | Starts a paused tenant again.                                       |
+| `DELETE /tenants/:id`       |                                              | Deletes a tenant, but keeps everything for 30 days.                 |
+| `POST /tenants/:id/restore` |                                              | Brings a deleted tenant back.                                       |
+
+`POST /tenants` and `retry` answer with a `202` straight away, and the work goes on in the background. Ask for the tenant until its `status` changes.
+
+### What you get back
+
+Each of these returns a tenant, or a list of them:
+
+| Field                 | Description                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `id`                  | The ID that you chose.                                                                                       |
+| `hostname`            | Where their Strapi is.                                                                                       |
+| `associatedHostnames` | A list, which can be empty.                                                                                  |
+| `status`              | See [below](#statuses).                                                                                      |
+| `error`               | Why something failed, or `null`.                                                                             |
+| `isUnused`            | Whether the tenant has never worked. Deleting it then removes it straight away.                              |
+| `purgeAt`             | When a deleted tenant is removed for good, or `null`.                                                        |
+| `configPaths`         | Which [settings of their own](../../tenant-settings/) they have, without the values.                         |
+| `createdAt`           | When it was created.                                                                                         |
+| `registrationUrl`     | Only after `POST /tenants`, for an `admin` without a password: the link to choose one. It isn't shown again. |
+
+### Statuses
+
+| Status         | What it means                                                                    |
+| -------------- | -------------------------------------------------------------------------------- |
+| `provisioning` | Being set up, or started again after an update. The tenant answers with a `503`. |
+| `ready`        | Running.                                                                         |
+| `failed`       | Could not be set up. The `error` says why.                                       |
+| `paused`       | Offline until you resume it.                                                     |
+| `deleted`      | Offline, and can be restored until `purgeAt`.                                    |
+| `purging`      | Being removed for good.                                                          |
+
+## Health
+
+`GET /health` looks at the database of every tenant. It answers with a `200` if they all work, and otherwise with a `503`:
+
+```json
+{
+  "data": {
+    "isHealthy": false,
+    "tenants": 12,
+    "problems": [
+      {
+        "id": "acme",
+        "hostname": "cms.acme.com",
+        "problem": "Its tables do not match this version of the app. Run \"strapi-tenanted migrate\""
+      }
+    ]
+  }
+}
+```
+
+## Errors
+
+Errors have Strapi's own shape, with a message that says what is wrong:
+
+```json
+{
+  "data": null,
+  "error": {
+    "status": 409,
+    "name": "ConflictError",
+    "message": "The hostname \"cms.acme.com\" is already used"
+  }
+}
+```
+
+| Status | When                                                                                          |
+| ------ | --------------------------------------------------------------------------------------------- |
+| `400`  | Something in the body isn't right, or has a name that the plugin doesn't know.                |
+| `403`  | The token doesn't have the permission, or this isn't the control hostname.                    |
+| `404`  | There is no tenant with that ID.                                                              |
+| `409`  | The ID, a hostname, a database or a secret is taken, or the tenant's status doesn't allow it. |

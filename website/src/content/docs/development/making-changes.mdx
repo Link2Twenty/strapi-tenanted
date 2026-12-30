@@ -1,0 +1,72 @@
+---
+title: Making changes
+description: Where things are, how to test your changes, and how to change this website.
+---
+
+## Where things are
+
+| Folder       | What's in it                                           |
+| ------------ | ------------------------------------------------------ |
+| `server/src` | The Strapi server part of the plugin                   |
+| `admin/src`  | The **Tenants** page                                   |
+| `bin`        | The `strapi-tenanted migrate` command                  |
+| `playground` | The Strapi app that you [run locally](../local-setup/) |
+| `tests`      | Unit, integration and browser tests                    |
+| `scripts`    | What the npm scripts for development and testing run   |
+| `website`    | This website                                           |
+
+## Check your changes
+
+```bash
+npm run check
+```
+
+It checks formatting, lints, checks types, runs the unit and integration tests, and verifies the package. You can also run each part on its own:
+
+| Command                    | What it does                                                                                 |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| `npm run format`           | Formats every file.                                                                          |
+| `npm run lint`             | Runs ESLint.                                                                                 |
+| `npm run test:ts`          | Checks types.                                                                                |
+| `npm test`                 | Runs the unit tests, with SQLite databases and a mocked Strapi.                              |
+| `npm run test:integration` | Starts the playground with temporary databases, folders and buckets, and tests it over HTTP. |
+| `npm run test:e2e`         | Tests the playground's admin panel in Chromium.                                              |
+
+The browser tests aren't part of `npm run check`. If Chromium doesn't start on Linux, install the libraries it needs with `sudo npx playwright install-deps chromium`.
+
+The test commands rebuild the plugin if you have changed it. Stop `npm run dev` before you run the integration or browser tests, because they use the same playground files.
+
+To run one integration test, use part of its name. This doesn't rebuild the plugin, so run `npm run test:integration` once first.
+
+```bash
+node --test --test-name-pattern="setup that hangs" tests/integration/tenants.test.mjs
+```
+
+## When you change how tenants are kept apart
+
+A mistake there can show one customer's content to another, and nobody may notice. So:
+
+- **Look in the database, not only at the answer.** `tests/integration/isolation.test.mjs` counts rows in MySQL directly, so that a mistake in the plugin can't hide itself.
+- **Test two tenants at the same time.** Most mistakes only show when requests overlap.
+- **Break it on purpose.** Remove the line that you added, and check that a test fails.
+
+## This website
+
+The site is built with [Astro](https://astro.build), and the docs are MDX files in `website/src/content/docs`. To see your changes as you make them:
+
+```bash
+npm --prefix website install
+npm run website
+```
+
+New pages also need a line in `website/src/site.ts`, which sets the order of the menu.
+
+If you change how a screen looks, take the screenshots again. This uses the playground with temporary databases, and saves light and dark versions of each one:
+
+```bash
+npm run website:screenshots
+```
+
+The logo is drawn in `website/src/assets/logo.svg`. If you change it, make a new `website/public/logo.png` of 128 by 128 pixels.
+
+The site is published when a change to `website` reaches `main`.

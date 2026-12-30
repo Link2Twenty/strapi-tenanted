@@ -1,0 +1,74 @@
+---
+title: Running it in production
+description: Update your app, find problems, and keep one busy tenant from slowing down the rest.
+---
+
+## Update your app
+
+Migrate the tenants after you build the new version, and before you start it:
+
+```bash
+npx strapi-tenanted migrate
+```
+
+This does for each tenant what Strapi does when it starts: it updates the tables, roles and permissions, and runs your `bootstrap`. Paused tenants are included, and deleted ones are migrated if you restore them. It takes a few seconds for each tenant.
+
+To do only some of them, or fewer at the same time:
+
+```bash
+npx strapi-tenanted migrate acme globex --concurrency 2
+```
+
+<Note type="warning">
+
+Do this after every update, also when no content type has changed. See [What to know first](../limitations/#after-an-update).
+
+</Note>
+
+## Find problems
+
+<Screenshot
+  name="problem"
+  alt="The Tenants page, where one tenant is not working because its tables don't match this version of the app"
+/>
+
+- **The Tenants page** shows which tenants don't work, and why.
+- **`GET /api/strapi-tenanted/health`** says the same to your monitoring. It answers with a `503` if one of them has a problem. Use an API token that only allows `health`, and call it every minute or so.
+- **The log** has the tenant in front of each line, such as `[acme] GET /api/courses (12 ms) 200`. If you log as JSON, it's also in `tenant`.
+
+Keep Strapi's own `/_health` for load balancers. It only says whether the process is running. Otherwise, a problem at one tenant would take the server away from the others.
+
+## Errors that nobody handles
+
+Node.js normally stops the whole process for these, and with it every tenant. The plugin logs which tenant it was, and then:
+
+- **After a rejected promise**, everything goes on.
+- **After an error in a callback**, such as one of `setTimeout`, the server takes no new requests, finishes the ones that are open within 10 seconds, and stops.
+
+**So something has to start Strapi again**, such as `restart: unless-stopped` in Docker Compose. With one server, every tenant is offline until it has started. If the same error keeps coming back, pause the tenant from the log until it's fixed.
+
+## Database connections
+
+Each Strapi process opens up to 5 connections for a tenant, and up to 100 for all tenants together. When those are in use, tenants wait for each other and share them fairly.
+
+Set `max_connections` in MySQL to more than all your processes can use together. Count [`maxConnections`](../settings/#connections) and the connections of the control database for each of them, and leave some for migrating tenants.
+
+## Busy tenants
+
+One tenant can't use all the connections, but every tenant in a process shares one processor core. A very busy one can still slow the others down. Give them a process of their own, with the same code and settings:
+
+```bash
+STRAPI_TENANT=acme PORT=1338 npx strapi start
+```
+
+Then let your proxy send their hostname there. The process serves nobody else, and it shares scheduled jobs with the other servers.
+
+## Move content
+
+`strapi export` and `strapi import` work for one tenant, with their content and files:
+
+```bash
+STRAPI_TENANT=acme npx strapi export --file acme
+```
+
+`strapi transfer` is turned off. While a transfer is connected, Strapi stops running lifecycle hooks in the whole process, so every tenant would miss theirs. It works for a tenant with [a process of their own](#busy-tenants).

@@ -1,0 +1,56 @@
+---
+title: Moving an existing customer
+description: Bring in a customer who has a Strapi of their own, without breaking their website or signing everyone out.
+---
+
+This is for customers whose Strapi has the same content types as your app. Create the tenant with what they already have, and most people won't notice the move.
+
+Try it with a copy of their database first.
+
+## 1. Bring their database
+
+Send it as `connection` when you [create the tenant](../creating-tenants/#fields). Strapi brings its tables up to date.
+
+The plugin checks that no other tenant uses the same MySQL database, even if you reach it by another address.
+
+## 2. Bring their files
+
+The names of files don't change, so the addresses in the database stay the same.
+
+- **On disk**: create the tenant, then copy `public/uploads` from their old Strapi to `tenants/<id>/public/uploads`.
+- **In S3**: send the name of their bucket as [`storage`](../files/#in-s3-or-with-another-provider).
+
+Moving files from disk to S3 is a separate job, because that does change the addresses.
+
+## 3. Bring their secrets
+
+Send these from the `.env` file of their old Strapi as [`config`](../tenant-settings/):
+
+| In `.env`             | In `config`                           | What happens without it                                                                                                                           |
+| --------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `API_TOKEN_SALT`      | `admin.apiToken.salt`                 | Their API tokens stop working, and so does a website that uses one.                                                                               |
+| `JWT_SECRET`          | `plugin::users-permissions.jwtSecret` | Website users have to sign in again.                                                                                                              |
+| `ENCRYPTION_KEY`      | `admin.secrets.encryptionKey`         | API tokens can't be shown again. Plugins such as strapi-identity can't read what they encrypted, so MFA has to be reset for everyone who uses it. |
+| `TRANSFER_TOKEN_SALT` | `admin.transfer.token.salt`           | Their transfer tokens stop working.                                                                                                               |
+
+As JSON, that is:
+
+```json
+{
+  "config": {
+    "admin": {
+      "apiToken": { "salt": "..." },
+      "secrets": { "encryptionKey": "..." }
+    },
+    "plugin::users-permissions": { "jwtSecret": "..." }
+  }
+}
+```
+
+If two customers have the same `JWT_SECRET`, or it's the same as yours, leave it out. The plugin refuses it, because someone signed in to one website would be signed in to the other one too.
+
+`ADMIN_JWT_SECRET` can't be moved, so admins have to sign in once.
+
+## 4. Point their hostname at Strapi
+
+Change the DNS record when the tenant is ready. To try the tenant before that, create it with a temporary hostname and [change it](../hostnames/#change-them) later.

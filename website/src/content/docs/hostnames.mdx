@@ -1,0 +1,83 @@
+---
+title: Hostnames
+description: Choose where a tenant's Strapi is, and connect their website to it.
+---
+
+A tenant has one address for their Strapi, and can have others that belong to them:
+
+| Field                 | Example            | What it is for                                                                                                                   |
+| --------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `hostname`            | `cms.acme.com`     | Where their Strapi is: the admin panel, the API and uploads. Links in emails use it.                                             |
+| `associatedHostnames` | `["app.acme.com"]` | Only for looking the tenant up, such as when their website [asks for content](../your-network/). Strapi doesn't answer on these. |
+
+## Change them
+
+Click **Edit** on the **Tenants** page, or send the new ones to the [API](../development/http-api/#tenants). The new `hostname` works straight away, and the old one stops working. If you have several servers, the others can take up to ten seconds.
+
+People have to sign in again on a new hostname. It also needs a DNS record and a certificate.
+
+## Connect their website
+
+The plugin doesn't know what the associated hostnames are for, so your app decides. In these examples, the first one is the tenant's website.
+
+### Links in emails to website users
+
+Strapi keeps the address of the page for choosing a new password in a setting of the Users & Permissions plugin, and each tenant has their own. You can set it from `bootstrap` in `src/index.ts`, which runs when a tenant is created, migrated or changed:
+
+```ts
+const setWebsiteLinks = async (strapi, [hostname]: string[]) => {
+  if (!hostname) return;
+  const settings = strapi.store({ type: 'plugin', name: 'users-permissions', key: 'advanced' });
+  await settings.set({
+    value: {
+      ...(await settings.get()),
+      email_reset_password: `https://${hostname}/reset-password`,
+    },
+  });
+};
+
+export default {
+  async bootstrap({ strapi }) {
+    const tenant = strapi.service('plugin::strapi-tenanted.tenancy').current();
+    if (tenant) await setWebsiteLinks(strapi, tenant.associatedHostnames);
+  },
+};
+```
+
+### Requests from the browser
+
+By default, any website can use Strapi's API from the browser. To only allow the tenant's own websites, replace `'strapi::cors'` in `config/middlewares.ts` with this:
+
+```ts
+const cors = {
+  name: 'strapi::cors',
+  config: {
+    origin() {
+      const tenant = strapi.service('plugin::strapi-tenanted.tenancy').current();
+      return (tenant?.associatedHostnames ?? []).map((hostname) => `https://${hostname}`);
+    },
+  },
+};
+```
+
+### Previews in the admin panel
+
+Strapi's [preview](https://docs.strapi.io/cms/features/preview) can show each tenant's own website. Use a function in `allowedOrigins` in `config/admin.ts`, because a fixed list would be the same for everyone:
+
+```ts
+const getWebsite = () => {
+  const tenant = strapi.service('plugin::strapi-tenanted.tenancy').current();
+  return tenant ? `https://${tenant.associatedHostnames[0]}` : "'self'";
+};
+
+export default ({ env }) => ({
+  // ...
+  preview: {
+    enabled: true,
+    config: {
+      allowedOrigins: [getWebsite],
+      handler: (uid, { documentId }) => `${getWebsite()}/preview/${documentId}`,
+    },
+  },
+});
+```

@@ -1,0 +1,84 @@
+---
+title: Working with tenants in code
+description: What your own controllers, services, queues and scheduled jobs have to know about tenants.
+---
+
+Code that handles a request doesn't have to do anything. `strapi.documents`, `strapi.db`, uploads and emails all use the tenant that the request is for, as long as your code waits for its own work.
+
+Anywhere else, say which tenant it is for:
+
+```ts
+const tenancy = strapi.service('plugin::strapi-tenanted.tenancy');
+
+await tenancy.run('acme', () => strapi.documents('api::course.course').findMany());
+// Every tenant that isn't paused or deleted
+await tenancy.runForEach(({ id }) => sendReport(id));
+// The tenant of the current request, if there is one
+tenancy.current()?.id;
+```
+
+Without a tenant, a query fails with `TenantRequiredError`. It never uses another database instead.
+
+## Work that goes on after a request
+
+**A tenant can only be used until the request is over.** That is when your code is done and the answer has been sent. After that, the database, files and email give a `TenantEndedError`.
+
+This is on purpose. Take a queue that starts a timer the first time it's used. Node.js runs that timer as part of the first request forever, so a job for Globex could end up in Acme's database.
+
+Wait for the work, or tie it to the tenant with `bind`:
+
+```ts
+const { bind } = strapi.service('plugin::strapi-tenanted.tenancy');
+
+// Without waiting for it
+void bind(() => updateStatistics())();
+```
+
+A bound function can run at any time. It doesn't take part in a transaction that is open where you call it.
+
+## Queues
+
+If your code shares one queue between requests, bind each job:
+
+```ts
+queue.push(bind(() => sendReminder(entry.documentId)));
+```
+
+Without `bind`, some libraries run a job as whichever tenant came before. Most of those jobs are refused, but one can also end up in the wrong database. We tried these with two busy tenants:
+
+| Library                                                  | Without `bind`                      |
+| -------------------------------------------------------- | ----------------------------------- |
+| `p-queue` 10, `p-limit` 7, `async-mutex`, `generic-pool` | Every job ran for the right tenant. |
+| `bottleneck` 2                                           | Nearly every job was refused.       |
+| `p-limit` 3, `async` 3, `fastq` 1                        | **Some went to the wrong tenant.**  |
+
+## Scheduled jobs
+
+Jobs that you add at startup, such as in `config/server.ts`, run once for every tenant that isn't paused or deleted. That's also true with several servers, which share the work.
+
+- **A job doesn't start again for a tenant while its last run is still going.**
+- **On each server, a job runs for one tenant at a time**, because some jobs use variables that don't expect anything else. If yours doesn't, set `tenantsAtOnce`:
+
+  ```ts
+  sendReports: {
+    task: ({ strapi }) => sendReports(strapi),
+    options: '0 6 * * *',
+    tenantsAtOnce: 5,
+  }
+  ```
+
+- **A job runs on one server only**, so it can't refresh something that each server keeps in memory.
+
+## Bootstrap
+
+`bootstrap` in `src/index.ts` runs for the control database each time Strapi starts. For a tenant, it runs when they are created, migrated or changed, but **not when Strapi starts**.
+
+## Strapi's own commands
+
+Say which database a command is for with `STRAPI_TENANT`:
+
+```bash
+STRAPI_TENANT=acme npx strapi admin:reset-user-password
+```
+
+Use `control` for the control database.

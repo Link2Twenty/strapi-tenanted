@@ -1,0 +1,264 @@
+---
+import { Code } from 'astro:components';
+
+import Screenshot from '../components/Screenshot.astro';
+import Base from '../layouts/Base.astro';
+import { repository, url } from '../site';
+
+const themes = { light: 'github-light-high-contrast', dark: 'github-dark-high-contrast' } as const;
+
+const createCode = `curl \\
+  https://root.example.com/api/strapi-tenanted/tenants \\
+  -H "Authorization: Bearer $API_TOKEN" \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "id": "acme",
+    "hostname": "cms.acme.com",
+    "admin": {
+      "email": "ann@acme.com",
+      "firstname": "Ann",
+      "lastname": "Lee"
+    }
+  }'`;
+
+const installCode = `git clone ${repository}.git
+cd strapi-tenanted
+npm install && npm run build && npm pack
+
+# In your Strapi project
+npm install ../strapi-tenanted/strapi-tenanted-0.0.0.tgz`;
+
+const enableCode = `export default ({ env }) => ({
+  'strapi-tenanted': {
+    enabled: true,
+    config: {
+      controlHostnames: ['root.example.com'],
+      provisioning: {
+        connection: {
+          user: 'provisioner',
+          password: env('PROVISIONER_PASSWORD'),
+        },
+      },
+    },
+  },
+});`;
+---
+
+<Base
+  title="Strapi Tenanted: many customers in one Strapi 5 app"
+  description="An open source plugin that serves many customers from one Strapi 5 app, each with their own database, files and admin panel."
+>
+  <main id="content">
+    <section class="hero">
+      <div class="wide">
+        <div class="hero-text">
+          <h1>Give every customer their own Strapi, from one app</h1>
+          <p>
+            Strapi Tenanted gives each customer a database, files and an admin panel of their own.
+            You run and update a single Strapi 5 app. It’s free and open source.
+          </p>
+          <div class="hero-actions">
+            <a class="button" href="#get-started">Get started</a>
+            <a href={repository}>View the source on GitHub</a>
+          </div>
+          <p class="hero-status">
+            It’s a proof of concept, so read <a href={url('docs/limitations/')}>what to know first</a>
+            before you rely on it.
+          </p>
+        </div>
+        <Screenshot
+          name="tenants"
+          alt="The Tenants page, with two customers that are ready, one that is paused and one that was deleted and can still be restored"
+          priority
+          frame={false}
+        />
+      </div>
+    </section>
+
+    <section class="band coverage">
+      <div class="wide">
+        <div>
+          <h2>What each customer has of their own</h2>
+          <p>
+            The address of a request decides which customer it’s for. Everything that Strapi does for
+            that request then uses their database and their files.
+          </p>
+        </div>
+        <table>
+          <tbody>
+            <tr>
+              <th scope="row">Content and users</th>
+              <td>A MySQL database, with a user that can’t open any other one.</td>
+            </tr>
+            <tr>
+              <th scope="row">Admin panel and API</th>
+              <td>On their own hostname, such as cms.acme.com.</td>
+            </tr>
+            <tr>
+              <th scope="row">Files</th>
+              <td>A <a href={url('docs/files/')}>folder on disk or a bucket in S3</a>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Sign-ins and API tokens</th>
+              <td>Only work at the customer they were made for.</td>
+            </tr>
+            <tr>
+              <th scope="row">Webhooks and scheduled jobs</th>
+              <td>Run separately for each customer.</td>
+            </tr>
+            <tr>
+              <th scope="row">Settings</th>
+              <td>
+                Shared, but a customer can have <a href={url('docs/tenant-settings/')}
+                  >some of their own</a
+                >, such as an email account.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Code and content types</th>
+              <td>Shared by everyone, so there’s only one app to update.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="band tinted adding">
+      <div class="wide">
+        <h2>Add a customer without a restart</h2>
+        <p class="lead">
+          The plugin creates the database, its MySQL user and a place for files. The new customer can
+          sign in a few seconds later, and the others don’t notice.
+        </p>
+        <div class="ways">
+          <div>
+            <h3>Fill in a form</h3>
+            <p>
+              Choose a hostname and the first admin user. They get a link to choose their own
+              password, unless you set one.
+            </p>
+            <div class="code">
+              <Screenshot
+                name="create"
+                alt="The form for creating a tenant, with fields for an ID, hostnames and the first admin user"
+              />
+            </div>
+          </div>
+          <div>
+            <h3>Or let a script do it</h3>
+            <p>
+              The <a href={url('docs/development/http-api/')}>HTTP API</a> creates, changes, pauses and
+              deletes customers, so adding one can be part of your sign-up.
+            </p>
+            <Code code={createCode} lang="bash" themes={themes} />
+            <p>
+              Most of it is available to <a href={url('docs/ai-assistants/')}>AI assistants</a> too, through
+              Strapi’s MCP server.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band people">
+      <div class="wide">
+        <Screenshot
+          name="problem"
+          alt="The Tenants page, where one customer has the status Not working and the reason below it"
+        />
+        <div>
+          <h2>Look after all of them in one place</h2>
+          <dl>
+            <dt>Open any admin panel</dt>
+            <dd>You sign in once, and don’t need an account at each customer.</dd>
+            <dt>Pause or delete</dt>
+            <dd>You can restore a deleted customer for 30 days, with everything they had.</dd>
+            <dt>See who has a problem</dt>
+            <dd>The page and the log name the customer, and a health check tells your monitoring.</dd>
+            <dt>Move existing customers in</dt>
+            <dd>
+              They <a href={url('docs/moving-customers/')}>keep their database, files and API tokens</a>.
+            </dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="band security">
+      <div class="wide">
+        <h2>How it keeps customers apart</h2>
+        <ul>
+          <li>
+            Every query looks up the current customer’s database. Without one, the query is refused,
+            and never goes to someone else’s.
+          </li>
+          <li>
+            A customer’s database can’t be used once their request is over, so a forgotten timer
+            can’t write to the wrong one.
+          </li>
+          <li>
+            Each customer has their own token secrets, so user 5 at one of them isn’t user 5 at the
+            next.
+          </li>
+          <li>Database passwords and customers’ own settings are encrypted, and never shown again.</li>
+          <li>
+            A customer’s admins can’t manage other customers, whatever permissions they give
+            themselves.
+          </li>
+          <li>If you turn one of your own admins off, they’re signed out of every customer.</li>
+        </ul>
+        <p>
+          Other plugins can still mix customers up, for example by caching. Check
+          <a href={url('docs/limitations/')}>what to know first</a>, or read
+          <a href={url('docs/development/how-it-works/')}>how it works</a> in the developer docs.
+        </p>
+      </div>
+    </section>
+
+    <section class="band tinted start" id="get-started">
+      <div class="wide">
+        <div>
+          <h2>Get started</h2>
+          <p>You need Strapi 5.68.0 or later, and MySQL.</p>
+          <p>
+            This is the short version. <a href={url('docs/getting-started/')}>Getting started</a> has every
+            step, and the SQL that you need.
+          </p>
+        </div>
+        <ol>
+          <li>
+            <h3>Build and install the plugin</h3>
+            <p>It isn’t on npm yet.</p>
+            <Code code={installCode} lang="bash" themes={themes} />
+          </li>
+          <li>
+            <h3>Prepare MySQL</h3>
+            <p>
+              Create a <a href={url('docs/getting-started/#prepare-mysql')}
+                >control database, and a user that can create the others</a
+              >.
+            </p>
+          </li>
+          <li>
+            <h3>Turn it on in <code>config/plugins.ts</code></h3>
+            <Code code={enableCode} lang="ts" themes={themes} />
+          </li>
+          <li>
+            <h3>Create the root user and start Strapi</h3>
+            <Code
+              code={'npm run build\nSTRAPI_TENANT=control npx strapi admin:create-user\nnpm run start'}
+              lang="bash"
+              themes={themes}
+            />
+          </li>
+          <li>
+            <h3>Create your first tenant</h3>
+            <p>
+              Sign in at root.example.com, and click <b>Create a tenant</b> on the <b>Tenants</b> page.
+            </p>
+          </li>
+        </ol>
+      </div>
+    </section>
+  </main>
+</Base>
