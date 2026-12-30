@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { after, before, describe, it } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+import { hostOf, startPlayground } from '../helpers/playground.mjs';
+
+const COURSE = 'api::course.course';
+
+// What a customer's own Strapi had in its .env file before they moved
+const OLD = { salt: 'salt-of-their-old-strapi', jwtSecret: 'users-secret-of-their-old-strapi' };
+
+const signToken = (id, secret) => {
+  const now = Math.floor(Date.now() / 1000);
+  const data = [
+    { alg: 'HS256', typ: 'JWT' },
+    { id, iat: now, exp: now + 60 },
+  ]
+    .map((part) => Buffer.from(JSON.stringify(part)).toString('base64url'))
+    .join('.');
+  return `${data}.${crypto.createHmac('sha256', secret).update(data).digest('base64url')}`;
+};
+
+describe("Tenants' own settings in the playground", () => {
+  let app;
+
+  // Adds what would already be in the database of a customer who moves
+  const addOldAccounts = (tenant) =>
+    app.tenancy.run(tenant, async () => {
+      const accessKey = crypto.randomBytes(32).toString('hex');
+      const hash = crypto.createHmac('sha512', OLD.salt).update(accessKey).digest('hex');
+      await app.strapi.db.query('admin::api-token').create({
+        data: { name: 'Website', description: '', type: 'full-access', accessKey: hash },
+      });
+      const user = await app.strapi.db.query('plugin::users-permissions.user').create({
+        data: { username: 'visitor', email: `visitor@${tenant}.test`, confirmed: true, role: 1 },
+      });
+      return { accessKey, visitor: signToken(user.id, OLD.jwtSecret) };
+    });
+
+  const update = (id, body) =>
+    app.requestControl(`/api/strapi-tenanted/tenants/${id}`, {
+      method: 'PUT',
+      token: app.apiToken,
+      body,
+    });
+
+  before(async () => {
+    app = await startPlayground();
+    await Promise.all([
+      app.createTenant('acme', {
+        config: {
+          admin: { apiToken: { salt: OLD.salt } },
+          'plugin::users-permissions': { jwtSecret: OLD.jwtSecret },
+          'plugin::email': { settings: { defaultFrom: 'hello@acme.test' } },
+        },
+      }),
+      app.createTenant('globex'),
+    ]);
+  });
+
+  after(() => app?.stop());
+
+  it('keep the API tokens and visitors of a customer who moved signed in', async () => {
+    for (const [tenant, status] of [
+      ['acme', 200],
+      ['globex', 401],
+    ]) {
+      const { accessKey, visitor } = await addOldAccounts(tenant);
+      await app.allowPublic(tenant, 'plugin::users-permissions.user.me');
+
+      const courses = await app.request(tenant, '/api/courses', { token: accessKey });
+      assert.equal(courses.status, status, `API token at ${tenant}`);
+      const me = await app.request(tenant, '/api/users/me', { token: visitor });
+      assert.equal(me.status, status, `Visitor at ${tenant}`);
+    }
+
+    // New ones work too
+    const token = await app.createApiToken('acme');
+    assert.equal((await app.request('acme', '/api/courses', { token })).status, 200);
+  });
+
+  it('are never sent back', async () => {
+    const { json } = await app.requestControl('/api/strapi-tenanted/tenants/acme', {
+      token: app.apiToken,
+    });
+    assert.deepEqual(json.data.configPaths, [
+      'admin.apiToken.salt',
+      'plugin::email.settings.defaultFrom',
+      'plugin::users-permissions.jwtSecret',
+    ]);
+    assert.ok(!JSON.stringify(json).includes(OLD.salt));
+
+    const taken = await app.postTenant({
+      id: 'initech',
+      hostname: hostOf('initech'),
+      config: { 'plugin::users-permissions': { jwtSecret: OLD.jwtSecret } },
+    });
+    assert.equal(taken.status, 409);
+    assert.ok(!JSON.stringify(taken.json).includes(OLD.jwtSecret));
+  });
+
+  it('decide who emails come from, and can change while Strapi is running', async () => {
+    const send = async (tenant) => {
+      const result = await app.tenancy.run(tenant, () =>
+        app.strapi.plugin('email').service('email').send({ to: 'x@example.com', text: 'Hi' })
+      );
+      return JSON.parse(result.message).from.address;
+    };
+    assert.equal(await send('acme'), 'hello@acme.test');
+    assert.equal(await send('globex'), 'app@example.com');
+
+    const { status, json } = await update('globex', {
+      config: { 'plugin::email': { settings: { defaultFrom: 'hello@globex.test' } } },
+    });
+    assert.equal(status, 200, JSON.stringify(json));
+    assert.equal(await send('globex'), 'hello@globex.test');
+    assert.equal(await send('acme'), 'hello@acme.test');
+
+    const removed = await update('globex', { config: { 'plugin::email': null } });
+    assert.deepEqual(removed.json.data.configPaths, []);
+    assert.equal(await send('globex'), 'app@example.com');
+  });
+
+  describe('work that goes on after a request', () => {
+    it("is refused in a queue that another tenant's request started", async () => {
+      const queue = [];
+      const errors = [];
+      let timer;
+      const enqueue = (job) => {
+        queue.push(job);
+        timer ??= setInterval(
+          () =>
+            queue
+              .shift()?.()
+              .catch((error) => errors.push(error)),
+          5
+        );
+      };
+      const { bind } = app.tenancy;
+      const save = (title) => app.strapi.documents(COURSE).create({ data: { title } });
+
+      await app.handleRequest('acme', () => enqueue(async () => {}));
+      await app.handleRequest('globex', () => enqueue(() => save('Lost')));
+      await app.handleRequest('globex', () => enqueue(bind(() => save('Bound'))));
+      while (queue.length > 0) await sleep(5);
+      await sleep(100);
+      clearInterval(timer);
+
+      assert.deepEqual(
+        errors.map(({ name }) => name),
+        ['TenantEndedError']
+      );
+      const titlesAt = (tenant) =>
+        app.tenancy.run(tenant, async () =>
+          (await app.strapi.documents(COURSE).findMany()).map(({ title }) => title)
+        );
+      assert.deepEqual(await titlesAt('acme'), []);
+      assert.deepEqual(await titlesAt('globex'), ['Bound']);
+    });
+
+    it('is finished when Strapi started it', async () => {
+      const email = await app.createAdmin('acme');
+      const { status } = await app.request('acme', '/admin/forgot-password', {
+        method: 'POST',
+        body: { email },
+      });
+      assert.equal(status, 204);
+
+      const findToken = async () => {
+        const user = await app.tenancy.run('acme', () =>
+          app.strapi.db.query('admin::user').findOne({ where: { email } })
+        );
+        return user.resetPasswordToken;
+      };
+      for (let tries = 0; !(await findToken()); tries += 1) {
+        assert.ok(tries < 100, 'The email was never sent');
+        await sleep(20);
+      }
+    });
+
+    it('does not stop Strapi when nobody handles its errors', async () => {
+      // The test runner would otherwise fail this test for it
+      const others = process.listeners('unhandledRejection');
+      const [ours] = others.filter((listener) => String(listener).includes('strapi-tenanted'));
+      process.removeAllListeners('unhandledRejection');
+      process.on('unhandledRejection', ours);
+      app.logged.length = 0;
+      try {
+        await app.handleRequest('acme', () => {
+          void sleep(20).then(() => app.strapi.documents(COURSE).findMany());
+        });
+        await sleep(60);
+      } finally {
+        process.removeAllListeners('unhandledRejection');
+        for (const listener of others) process.on('unhandledRejection', listener);
+      }
+
+      const entry = app.logged.find(({ message }) => message.includes('Nothing handled'));
+      assert.match(entry.message, /^\[acme\] .*Refused to use the tenant "acme"/);
+      assert.equal((await app.request('acme', '/_health')).status, 204);
+    });
+  });
+
+  it('says in the log which tenant a request was for', async () => {
+    app.logged.length = 0;
+    await app.request('globex', '/api/courses');
+    const entry = app.logged.find(({ message }) => message.includes('GET /api/courses'));
+    assert.match(entry.message, /^\[globex\] GET \/api\/courses \(\d+ ms\)/);
+    assert.equal(entry.tenant, 'globex');
+  });
+});
