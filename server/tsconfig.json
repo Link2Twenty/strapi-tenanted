@@ -1,0 +1,10 @@
+{
+  "extends": "@strapi/typescript-utils/tsconfigs/server",
+  "include": ["./src"],
+  "compilerOptions": {
+    "rootDir": "../",
+    "lib": ["ES2022"],
+    "module": "Preserve",
+    "moduleResolution": "Bundler"
+  }
+}
