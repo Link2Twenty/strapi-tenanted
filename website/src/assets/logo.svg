@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The source of public/logo.png -->
+  <defs>
+    <radialGradient id="inside" cx="0.5" cy="0.5" r="0.7">
+      <stop offset="0" stop-color="#b54a08" />
+      <stop offset="1" stop-color="#7a2c04" />
+    </radialGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#000000" flood-opacity="0.28" />
+    </filter>
+  </defs>
+  <path
+    fill="#e4660c"
+    filter="url(#shadow)"
+    d="M256 10C398 10 446 24 474 66C496 102 502 152 502 250C502 352 494 404 470 440C440 482 392 494 256 494C120 494 72 482 42 440C18 404 10 352 10 250C10 152 16 102 38 66C66 24 114 10 256 10Z"
+  />
+  <path
+    fill="url(#inside)"
+    stroke="#ffffff"
+    stroke-width="22"
+    stroke-linejoin="round"
+    d="M136 168C136 156 142 147 153 142L240 90C250 84 262 84 272 90L359 142C370 147 376 156 376 168V420H136Z"
+  />
+  <g fill="#ffffff">
+    <rect x="180" y="184" width="58" height="58" rx="10" />
+    <rect x="274" y="184" width="58" height="58" rx="10" />
+    <rect x="180" y="270" width="58" height="58" rx="10" />
+    <rect x="274" y="270" width="58" height="58" rx="10" />
+    <path d="M227 420V376C227 360 240 348 256 348C272 348 285 360 285 376V420Z" />
+  </g>
+</svg>
