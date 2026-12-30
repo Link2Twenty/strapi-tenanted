@@ -1,0 +1,16 @@
+{
+  "kind": "collectionType",
+  "collectionName": "courses",
+  "info": {
+    "singularName": "course",
+    "pluralName": "courses",
+    "displayName": "Course"
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "attributes": {
+    "title": { "type": "string", "required": true, "unique": true },
+    "topics": { "type": "relation", "relation": "manyToMany", "target": "api::topic.topic" }
+  }
+}

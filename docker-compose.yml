@@ -1,0 +1,37 @@
+# Throwaway servers for the playground and the tests. The passwords are public.
+name: strapi-tenanted
+
+services:
+  mysql:
+    image: mysql:8.4
+    # Faster, at the cost of losing recent writes if the machine crashes
+    command: >-
+      --skip-log-bin --innodb-flush-log-at-trx-commit=0 --innodb-flush-method=nosync
+      --innodb-doublewrite=OFF
+    environment:
+      MYSQL_ROOT_PASSWORD: playground
+    ports:
+      - '127.0.0.1:3307:3306'
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      # Over TCP, because the temporary server that sets the image up only listens on a socket
+      test: mysqladmin ping --host=127.0.0.1 --password=playground --silent
+      interval: 1s
+      timeout: 5s
+      retries: 90
+
+  # Works like Amazon S3, including its access checks
+  s3:
+    image: rustfs/rustfs:1.1.0
+    environment:
+      RUSTFS_ACCESS_KEY: playground
+      RUSTFS_SECRET_KEY: playground-secret
+    ports:
+      - '127.0.0.1:9010:9000'
+    volumes:
+      - s3:/data
+
+volumes:
+  mysql:
+  s3:

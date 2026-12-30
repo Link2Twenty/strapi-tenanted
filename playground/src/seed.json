@@ -1,0 +1,12 @@
+{
+  "password": "Password123!",
+  "rootEmail": "root@example.com",
+  "tenants": {
+    "acme": {
+      "courses": { "Forklift safety": ["Safety", "Warehouse"], "Manual handling": ["Safety"] }
+    },
+    "globex": {
+      "courses": { "Infection control": ["Clinical"], "Using a hoist": ["Clinical", "Equipment"] }
+    }
+  }
+}

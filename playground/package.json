@@ -1,0 +1,35 @@
+{
+  "name": "playground",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Strapi app used to develop and test strapi-tenanted",
+  "scripts": {
+    "build": "strapi build",
+    "develop": "strapi develop",
+    "migrate": "strapi-tenanted migrate",
+    "start": "strapi start",
+    "strapi": "strapi"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1023.0",
+    "@strapi/plugin-users-permissions": "5.68.0",
+    "@strapi/provider-email-nodemailer": "5.68.0",
+    "@strapi/provider-upload-aws-s3": "5.68.0",
+    "@strapi/strapi": "5.68.0",
+    "mysql2": "^3.9.8",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.4",
+    "strapi-tenanted": "file:.yalc/strapi-tenanted",
+    "styled-components": "^6.3.8"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22.0.0 <=24.x.x"
+  }
+}
