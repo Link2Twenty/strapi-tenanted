@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import plugin from '../../dist/server/index.mjs';
+
+const validate = (overrides) =>
+  plugin.config.validator({
+    ...plugin.config.default,
+    controlHostnames: ['root.example.test'],
+    ...overrides,
+  });
+
+describe('Config', () => {
+  it('needs a hostname for the root user', () => {
+    validate();
+    assert.throws(() => validate({ controlHostnames: [] }), /at least one hostname/);
+    assert.throws(() => validate({ controlHostnames: undefined }), /a list of hostnames/);
+    assert.throws(() => validate({ controlHostnames: ['https://root.test'] }), /not a hostname/);
+  });
+
+  it('refuses database prefixes that are too long or that MySQL reads as a pattern', () => {
+    for (const databasePrefix of ['', 'a_', 'a%', 'tenants-x-', 'A-', '1-', '`', undefined]) {
+      assert.throws(
+        () => validate({ provisioning: { databasePrefix } }),
+        /databasePrefix/,
+        String(databasePrefix)
+      );
+    }
+  });
+
+  it('checks the settings for uploads', () => {
+    const directory = 'tenants';
+    validate({ uploads: { directory, providerOptions: () => ({}), setUp: async () => {} } });
+    assert.throws(() => validate({ uploads: { directory: '' } }), /"uploads.directory"/);
+    assert.throws(() => validate({ uploads: { directory, setUp: true } }), /"uploads.setUp"/);
+    assert.throws(
+      () => validate({ uploads: { directory, providerOptions: {} } }),
+      /"uploads.providerOptions" must be a function/
+    );
+  });
+
+  it('always stops setting a tenant up at some point', () => {
+    for (const maxMinutes of [0, -1, '10', Number.NaN]) {
+      assert.throws(
+        () => validate({ provisioning: { databasePrefix: 'tenant-', maxMinutes } }),
+        /maxMinutes/
+      );
+    }
+  });
+
+  it('always ends the sessions of the root user at tenants', () => {
+    for (const rootSessionHours of [0, '4', Number.NaN]) {
+      assert.throws(() => validate({ rootSessionHours }), /rootSessionHours/);
+    }
+  });
+
+  it('always keeps deleted tenants for a while', () => {
+    assert.equal(plugin.config.default.keepDeletedForDays, 30);
+    validate({ keepDeletedForDays: 1 });
+    for (const keepDeletedForDays of [0, -1, 1.5, '30', NaN, undefined]) {
+      assert.throws(() => validate({ keepDeletedForDays }), /keepDeletedForDays/);
+    }
+  });
+
+  it('refuses an internal key that is easy to guess', () => {
+    validate({ internalKey: undefined });
+    validate({ internalKey: 'x'.repeat(32) });
+    for (const internalKey of ['', 'secret', 'x'.repeat(31), 12345, null]) {
+      assert.throws(() => validate({ internalKey }), /"internalKey" must have at least 32/);
+    }
+  });
+});
