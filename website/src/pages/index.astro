@@ -21,12 +21,7 @@ const createCode = `curl \\
     }
   }'`;
 
-const installCode = `git clone ${repository}.git
-cd strapi-tenanted
-npm install && npm run build && npm pack
-
-# In your Strapi project
-npm install ../strapi-tenanted/strapi-tenanted-0.0.0.tgz`;
+const installCode = 'npm install strapi-tenanted';
 
 const enableCode = `export default ({ env }) => ({
   'strapi-tenanted': {
@@ -62,7 +57,7 @@ const enableCode = `export default ({ env }) => ({
             <a href={repository}>View the source on GitHub</a>
           </div>
           <p class="hero-status">
-            It’s a proof of concept, so read <a href={url('docs/limitations/')}>what to know first</a>
+            It’s an early version, so read <a href={url('docs/limitations/')}>what to know first</a>
             before you rely on it.
           </p>
         </div>
@@ -230,8 +225,7 @@ const enableCode = `export default ({ env }) => ({
         </div>
         <ol>
           <li>
-            <h3>Build and install the plugin</h3>
-            <p>It isn’t on npm yet.</p>
+            <h3>Install the plugin</h3>
             <Code code={installCode} lang="bash" themes={themes} />
           </li>
           <li>

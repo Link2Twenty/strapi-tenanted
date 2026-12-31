@@ -5,7 +5,7 @@ description: Prepare the database, install Strapi Tenanted, create the root user
 
 <Note type="warning">
 
-This is a proof of concept. Read [What to know first](../limitations/) before you use it for anything real.
+This is an early version. Read [What to know first](../limitations/) before you use it for anything real.
 
 </Note>
 
@@ -57,23 +57,13 @@ With MySQL 8, signing in without SSL fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWE
 
 ## Install the plugin
 
-1. The plugin isn't on npm yet, so build it yourself:
+1. Run this in your Strapi project:
 
    ```bash
-   git clone https://github.com/Link2Twenty/strapi-tenanted.git
-   cd strapi-tenanted
-   npm install
-   npm run build
-   npm pack
+   npm install strapi-tenanted
    ```
 
-2. Install the file that this makes in your Strapi project:
-
-   ```bash
-   npm install ../strapi-tenanted/strapi-tenanted-0.0.0.tgz
-   ```
-
-3. Turn the plugin on in `config/plugins.ts`:
+2. Turn the plugin on in `config/plugins.ts`:
 
    ```ts
    export default ({ env }) => ({
@@ -94,11 +84,11 @@ With MySQL 8, signing in without SSL fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWE
 
    The [other settings](../settings/) are optional.
 
-4. Set `url` in `config/server.ts` to the public address of the control hostname, such as `https://root.example.com`. Links to tenants use its protocol and port.
+3. Set `url` in `config/server.ts` to the public address of the control hostname, such as `https://root.example.com`. Links to tenants use its protocol and port.
 
-5. Check that `config/admin.ts` has an encryption key at `secrets.encryptionKey`. New Strapi projects usually do. Tenants' database passwords are encrypted with it, so **if you lose the key, you lose access to their databases**.
+4. Check that `config/admin.ts` has an encryption key at `secrets.encryptionKey`. New Strapi projects usually do. Tenants' database passwords are encrypted with it, so **if you lose the key, you lose access to their databases**.
 
-6. If you don't use Strapi's default storage, choose [where files go](../files/#in-s3-or-with-another-provider). Strapi doesn't start until you have.
+5. If you don't use Strapi's default storage, choose [where files go](../files/#in-s3-or-with-another-provider). Strapi doesn't start until you have.
 
 ## Create the root user
 

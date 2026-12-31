@@ -1,15 +1,14 @@
 {
   "name": "strapi-tenanted",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Proof of concept: serve many customers from one Strapi app, each with their own database",
+  "version": "0.1.0",
+  "description": "Serve many customers from one Strapi app, each with their own database",
   "keywords": [
     "strapi",
     "plugin",
     "multi-tenant",
     "multi-tenancy"
   ],
-  "homepage": "https://github.com/Link2Twenty/strapi-tenanted#readme",
+  "homepage": "https://link2twenty.github.io/strapi-tenanted/",
   "bugs": {
     "url": "https://github.com/Link2Twenty/strapi-tenanted/issues"
   },
@@ -52,6 +51,7 @@
     "dev": "node scripts/dev.mts",
     "watch": "strapi-plugin watch",
     "verify": "strapi-plugin verify",
+    "prepublishOnly": "npm run build && npm run verify",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
