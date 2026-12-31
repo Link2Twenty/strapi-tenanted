@@ -275,6 +275,7 @@ export const createApp = async ({
         },
       },
     },
+    startupLogger: { logStats() {}, logFirstStartupMessage() {} },
     features: { future: { isEnabled: (flag: string) => futureFlags.includes(flag) } },
     get dirs(): Core.Strapi['dirs'] {
       return this.config.get('dirs');

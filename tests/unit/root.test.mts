@@ -101,6 +101,13 @@ describe('The root user', () => {
     });
   });
 
+  it('is not told to use the page that is turned off when there is no user yet', (t) => {
+    const print = t.mock.method(console, 'log', () => {});
+    app.strapi.startupLogger.logFirstStartupMessage();
+    const [text] = print.mock.calls.map((call) => call.arguments[0]);
+    assert.match(text, /STRAPI_TENANT=control npx strapi admin:create-user/);
+  });
+
   it('gets a ticket that works once, for one tenant, for 30 seconds', async (t) => {
     const { createTicket, redeemTicket } = app.rootService;
     const ticket = await createTicket('acme', ann);
