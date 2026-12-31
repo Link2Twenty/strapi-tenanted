@@ -9,11 +9,13 @@ description: Where things are, how to test your changes, and how to change this 
 | ------------ | ------------------------------------------------------ |
 | `server/src` | The Strapi server part of the plugin                   |
 | `admin/src`  | The **Tenants** page                                   |
-| `bin`        | The `strapi-tenanted migrate` command                  |
+| `cli`        | The `strapi-tenanted migrate` command                  |
 | `playground` | The Strapi app that you [run locally](../local-setup/) |
 | `tests`      | Unit, integration and browser tests                    |
 | `scripts`    | What the npm scripts for development and testing run   |
 | `website`    | This website                                           |
+
+Everything is written in TypeScript. Node.js runs the tests and scripts as they are, so only what's published has a build step.
 
 ## Check your changes
 
@@ -41,14 +43,14 @@ The test commands rebuild the plugin if you have changed it. Stop `npm run dev` 
 To run one integration test, use part of its name. This doesn't rebuild the plugin, so run `npm run test:integration` once first.
 
 ```bash
-node --test --test-name-pattern="setup that hangs" tests/integration/tenants.test.mjs
+node --test --test-name-pattern="setup that hangs" tests/integration/tenants.test.mts
 ```
 
 ## When you change how tenants are kept apart
 
 A mistake there can show one customer's content to another, and nobody may notice. So:
 
-- **Look in the database, not only at the answer.** `tests/integration/isolation.test.mjs` counts rows in MySQL directly, so that a mistake in the plugin can't hide itself.
+- **Look in the database, not only at the answer.** `tests/integration/isolation.test.mts` counts rows in MySQL directly, so that a mistake in the plugin can't hide itself.
 - **Test two tenants at the same time.** Most mistakes only show when requests overlap.
 - **Break it on purpose.** Remove the line that you added, and check that a test fails.
 

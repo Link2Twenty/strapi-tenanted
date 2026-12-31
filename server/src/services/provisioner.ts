@@ -305,7 +305,7 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
       );
       const child = spawn(
         process.execPath,
-        [path.join(pluginDir, 'bin/strapi-tenanted.mjs'), '--child', strapi.dirs.dist.root],
+        [path.join(pluginDir, 'dist/cli/strapi-tenanted.mjs'), '--child', strapi.dirs.dist.root],
         {
           cwd: appDir,
           env: { ...process.env, STRAPI_TENANT: id },

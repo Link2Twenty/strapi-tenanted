@@ -18,7 +18,7 @@ You need Strapi `5.68.0` or later, and MySQL or Postgres 14 or later. The free v
 
 **[Getting started](https://link2twenty.github.io/strapi-tenanted/docs/getting-started/)** takes you from an empty database to your first tenant. The plugin isn't on npm yet, so you build it yourself.
 
-To try it without a project of your own, you need Node.js 22 or 24, and Docker:
+To try it without a project of your own, you need Node.js 24, or 22.18 or later, and Docker:
 
 ```bash
 git clone https://github.com/Link2Twenty/strapi-tenanted.git
