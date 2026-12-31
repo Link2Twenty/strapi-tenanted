@@ -2,6 +2,16 @@
 
 Notable changes to this plugin, newest first.
 
+## 0.2.0
+
+### Minor Changes
+
+- d782f18: The **Tenants** page shows when the server that was setting a tenant up has stopped, with a button to try again. Before, it said "Setting up" forever, and hid the problems of other tenants in the meantime. The API has this in `isInterrupted`. As before, it takes 15 minutes to notice.
+
+### Patch Changes
+
+- 765e467: A tenant no longer gets stuck in `provisioning` if the database goes down while it's being set up, such as when a replica takes over from a MySQL server that crashed. It becomes `failed` as soon as the database is back, so you can try again straight away. Before, that took 15 minutes. A tenant that was already done becomes `ready`, and not `failed`.
+
 ## 0.1.1
 
 ### Patch Changes
