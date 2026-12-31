@@ -589,9 +589,8 @@ Then let your proxy send their `hostname` there. The process serves nobody else,
 - **Scheduled releases** are not picked up again after a restart, because Strapi only looks for them in the control database.
 - **A shared queue without `bind`** is only caught when the request that started it is over. A job for another tenant that runs before that still goes to the wrong database.
 - **Creating databases** only works with MySQL. With Postgres, create one for each tenant yourself and send its `connection`.
-- **strapi-identity** has been tried by hand, but there are no tests for it. Version 0.10.1 counts wrong passwords by user ID only, which is the same at every tenant. So someone at one tenant can lock an admin out of the MFA settings at another for 15 minutes.
 - **Strapi's experimental custom order** of entries, `unstableCustomOrder`, doesn't work with more than one tenant, because it keeps its settings in memory. Strapi refuses to start with it, except in [a process for one tenant](#running-it-for-many-tenants).
-- **Enterprise features and other plugins** have not been tested. Code that loses track of its tenant gets an error. A plugin that keeps data in memory could still mix tenants up.
+- **Enterprise features and other plugins** have not been tested, except for GraphQL and [strapi-identity](https://link2twenty.github.io/strapi-identity/) 0.10.2 or later. Code that loses track of its tenant gets an error. A plugin that keeps data in memory could still mix tenants up.
 
 The plugin replaces parts of Strapi that are not meant to be replaced, such as `strapi.db.connection`. Run the tests before every Strapi update.
 

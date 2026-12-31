@@ -23,7 +23,7 @@ Whatever you use for backups, restore one before you need it, and look for a ten
 
 </Note>
 
-GraphQL is covered by the tests. [strapi-identity](https://link2twenty.github.io/strapi-identity/) worked when we tried it, but there are no automatic tests for it. Version 0.10.1 counts wrong passwords by user ID only, which is the same at every tenant. So someone at one tenant can lock an admin out of the MFA settings at another for 15 minutes.
+GraphQL works, and so does our sister project [strapi-identity](https://link2twenty.github.io/strapi-identity/), from version 0.10.2. Older versions share some limits between tenants, so someone at one tenant could lock out an admin at another.
 
 ## Things you can't change later
 
