@@ -23,6 +23,7 @@ Strapi keeps some things in memory, or in one place for the whole app. Each file
 
 | File               | What it does                                                                                                                                            |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database.ts`      | Sends every query to the tenant's database. Code that connects by itself, such as for a backup, gets the tenant's settings as well.                     |
 | `secrets.ts`       | Gives each tenant token secrets of their own, derived from yours. User IDs start at 1 in every database, so shared ones would let user 5 in everywhere. |
 | `rate-limits.ts`   | Counts attempts to sign in for each tenant. Strapi has one list, so attempts at one tenant would lock people out of the others.                         |
 | `config.ts`        | Puts a tenant's [own settings](../../tenant-settings/) on top of the shared ones.                                                                       |

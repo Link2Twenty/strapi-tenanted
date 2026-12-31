@@ -22,6 +22,16 @@ export const isolateDatabase = (strapi: Core.Strapi, tenancy: Tenancy) => {
     set: (_target, key, value) => Reflect.set(tenancy.getConnection(), key, value),
   });
 
+  // Code that connects by itself reads these, such as a plugin that makes backups. It is the same object
+  // as in strapi.config, so this covers both.
+  const { connection } = db.config;
+  const settings = Object.getOwnPropertyDescriptor(connection, 'connection')!;
+  Object.defineProperty(connection, 'connection', {
+    configurable: true,
+    enumerable: true,
+    get: () => tenancy.getConnectionSettings(),
+  });
+
   // Strapi prepares each new connection through strapi.db. The control database can need another one at
   // any time, such as while working for a tenant, and it would hang if that was refused.
   const { dialect } = db;
@@ -33,6 +43,7 @@ export const isolateDatabase = (strapi: Core.Strapi, tenancy: Tenancy) => {
     // Work that started when a transaction finished can still be using a tenant's connection
     await db.settleTransactionHooks();
     await tenancy.close();
+    Object.defineProperty(connection, 'connection', settings);
     await destroy();
   };
 };

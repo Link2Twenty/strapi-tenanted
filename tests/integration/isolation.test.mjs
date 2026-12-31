@@ -5,6 +5,8 @@ import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import mysql from 'mysql2/promise';
+
 import { withRoot } from '../../scripts/lib/mysql.mjs';
 import { playground } from '../../scripts/lib/playground.mjs';
 import {
@@ -135,6 +137,30 @@ describe('Tenants in the playground', () => {
       assert.deepEqual(await count('acme'), ownBefore);
       assert.deepEqual(await Promise.all(others.map(count)), before);
     });
+  });
+
+  it("gives code that connects by itself the tenant's own database, such as to back it up", async () => {
+    const connect = async () => {
+      const { host, port, user, password } = app.strapi.db.config.connection.connection;
+      const { database } = app.strapi.config.get('database.connection.connection');
+      const connection = await mysql.createConnection({
+        ...{ host, port, user, password, database },
+        allowPublicKeyRetrieval: true,
+      });
+      const [rows] = await connection.query('SELECT DATABASE() AS name');
+      await connection.end();
+      return rows[0].name;
+    };
+
+    for (const tenant of ['acme', 'globex']) {
+      await app.handleRequest(tenant, async () => {
+        assert.equal(await connect(), app.databaseOf(tenant));
+        // So that it doesn't end up in a log
+        const settings = app.strapi.db.config.connection.connection;
+        assert.ok(!Object.keys(settings).includes('password'));
+      });
+    }
+    assert.equal(await app.tenancy.runInControlDatabase(connect), app.env.DATABASE_NAME);
   });
 
   describe('signing in', () => {

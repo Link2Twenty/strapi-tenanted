@@ -57,6 +57,8 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
   const databases = new Map<string, Database>();
   const migratedTenants = new Set<string>();
   const controlConnection = strapi.db.connection;
+  // A copy, because the plugin makes strapi.db.config give the current tenant's settings
+  const controlConfig = { ...strapi.db.config.connection };
   // Outside of any request, and so outside of any transaction too
   const runDetached = AsyncLocalStorage.snapshot();
 
@@ -92,7 +94,7 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
 
   /** Fills in what a connection leaves out from the one in config/database */
   const completeConnection = (connection: Record<string, unknown>): Record<string, unknown> => {
-    const { client, connection: settings } = strapi.db.config.connection;
+    const { client, connection: settings } = controlConfig;
     if (typeof settings !== 'object' || settings === null) {
       throw new Error(
         'strapi-tenanted needs an object in connection.connection in config/database'
@@ -118,15 +120,15 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
       new TenantDatabase({
         ...config,
         connection: {
-          ...config.connection,
+          ...controlConfig,
           connection: completeConnection(connection),
           ...settings,
         } as Database['config']['connection'],
       });
     // A file has no limit, and only allows one connection
-    if (config.connection.client === 'sqlite') return open({});
+    if (controlConfig.client === 'sqlite') return open({});
 
-    const settings = { ...config.connection.pool, ...pool } as PluginConfig['pool'] & {
+    const settings = { ...controlConfig.pool, ...pool } as PluginConfig['pool'] & {
       validate?: (connection: object) => unknown;
     };
     const member = connections.join();
@@ -154,6 +156,18 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
   const assertOpen = () => {
     const scope = getScope();
     if (scope && !isOpen(scope)) throw new TenantEndedError(scope.tenant?.id);
+  };
+
+  /** The database to use here, or none for the control database. Throws if that isn't clear */
+  const getCurrentDatabase = (): Database | undefined => {
+    const scope = getScope();
+    assertOpen();
+    if (scope?.tenant) {
+      if (isClosing) throw new Error('Strapi is stopping, so its databases are closed');
+      return getDatabase(scope.tenant);
+    }
+    if (!scope && strapi.isLoaded) throw new TenantRequiredError();
+    return undefined;
   };
 
   /** Runs a callback for a tenant. With a response, it is only over when that has been sent as well */
@@ -373,16 +387,11 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
     },
 
     /** Used by strapi.db for every query */
-    getConnection(): Connection {
-      const scope = getScope();
-      assertOpen();
-      if (scope?.tenant) {
-        if (isClosing) throw new Error('Strapi is stopping, so its databases are closed');
-        return getDatabase(scope.tenant).connection;
-      }
-      if (!scope && strapi.isLoaded) throw new TenantRequiredError();
-      return controlConnection;
-    },
+    getConnection: (): Connection => getCurrentDatabase()?.connection ?? controlConnection,
+
+    /** Where the current database is, and the user and password for it */
+    getConnectionSettings: (): Database['config']['connection']['connection'] =>
+      (getCurrentDatabase()?.config.connection ?? controlConfig).connection,
 
     completeConnection,
     openDatabase,

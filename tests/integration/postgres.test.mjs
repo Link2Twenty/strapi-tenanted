@@ -87,6 +87,20 @@ describe('Tenants in Postgres', () => {
     }
   });
 
+  it('have settings for code that connects by itself, without the shared connection string', async () => {
+    for (const id of CREATED) {
+      const settings = app.tenancy.run(id, () => {
+        const { connectionString, host, port, database, user, password } =
+          app.strapi.db.config.connection.connection;
+        assert.equal(connectionString, undefined);
+        return { host, port, database, user, password };
+      });
+      assert.deepEqual(await queryPostgres('SELECT DISTINCT title FROM courses', settings), [
+        { title: id },
+      ]);
+    }
+  });
+
   it("can't use a database that is already used, whatever its address looks like", async () => {
     const { host, port, password } = connections.acme;
     const control = {

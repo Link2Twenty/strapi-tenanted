@@ -34,6 +34,7 @@ These would still mix tenants up, so the plugin deals with each one:
 | Public folder      | Every hostname serves the same files                                                        | Looks in the tenant's own public folder first                                                 |
 | Outdated databases | A tenant's tables might not match the app yet                                               | Answers with a 503 until the tenant is migrated                                               |
 | Settings           | Every tenant uses the same config folder                                                    | Lets a tenant have [settings of their own](#settings-of-their-own)                            |
+| Database settings  | Code that connects by itself, such as for a backup, finds the control database              | Gives it the current tenant's settings                                                        |
 | Background work    | A timer or queue keeps the tenant of the request that happened to start it                  | Refuses to use a tenant after its request is over                                             |
 | Data transfer      | Lifecycle hooks stop for everyone while one tenant is connected                             | [Turns it off](#moving-content-with-strapis-own-commands), except in a process for one tenant |
 | Everything else    | Some code might not know which tenant it is for                                             | Refuses the query. It never falls back to another database                                    |
