@@ -25,6 +25,13 @@ const SEND_CHANNEL = 'undici:client:sendHeaders';
 const SIGN_IN_CONTROLLER = 'plugin::users-permissions.auth';
 const SIGN_IN_METHODS = ['connect', 'callback'];
 
+// All that `fetch` says when it can't connect
+const FETCH_FAILED = 'fetch failed';
+// The same for a private address as for one that doesn't exist. Someone at a tenant could otherwise try
+// names, and find out what is in the network
+const UNREACHABLE =
+  "Strapi can't reach this address. Check that it is right, and that it is on the public internet";
+
 // Set while Strapi sends a request to an address that someone at a tenant chose
 const limited = new AsyncLocalStorage<string>();
 
@@ -44,18 +51,28 @@ export const limitRequests = (strapi: Core.Strapi, tenancy: Tenancy) => {
 
   const runner = strapi.get('webhookRunner') as unknown as Runner;
   const { run } = runner;
-  runner.run = function runLimited(this: Runner, ...args) {
+  runner.run = async function runLimited(this: Runner, ...args) {
     if (!tenancy.current()) return run.apply(this, args);
     // The shared headers can have a secret in them, for a server that the tenant doesn't choose
     const config = { ...this.config, defaultHeaders: {} };
     const own = Object.create(this, { config: { value: config } });
-    return hasProxy ? run.apply(own, args) : limit(() => run.apply(own, args));
+    const send = () => run.apply(own, args);
+    const result = (await (hasProxy ? send() : limit(send))) as { message?: string };
+    return result.message === FETCH_FAILED ? { ...result, message: UNREACHABLE } : result;
   };
 
   const files = strapi.service('plugin::upload.file') as unknown as Record<string, Method>;
   const download = files?.fetchUrlToInputFile;
   if (!download) throw new Error("strapi-tenanted can't find how Strapi downloads files");
-  if (!hasProxy) files.fetchUrlToInputFile = (...args) => limit(() => download(...args));
+  files.fetchUrlToInputFile = async (...args) => {
+    const fetchFile = () => download(...args);
+    try {
+      return await (hasProxy ? fetchFile() : limit(fetchFile));
+    } catch (error) {
+      if (!tenancy.current() || (error as Error).message !== FETCH_FAILED) throw error;
+      throw new Error(UNREACHABLE, { cause: error });
+    }
+  };
 
   const controllers = strapi.get('controllers') as unknown as Controllers;
   if (!controllers.keys().includes(SIGN_IN_CONTROLLER)) return;
