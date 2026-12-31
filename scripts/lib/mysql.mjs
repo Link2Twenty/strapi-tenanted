@@ -48,7 +48,7 @@ export const withRoot = async (callback, settings) => {
 
 /**
  * Creates the control database, and a user that can only create databases and users whose names start
- * with the prefix. These are the same statements as in the README.
+ * with the prefix. These are the same statements as in Getting started.
  */
 export const prepareMysql = (env) =>
   withRoot(async (connection) => {

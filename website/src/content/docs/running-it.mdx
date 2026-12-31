@@ -53,7 +53,7 @@ Node.js normally stops the whole process for these, and with it every tenant. Th
 - **After a rejected promise**, everything goes on.
 - **After an error in a callback**, such as one of `setTimeout`, the server takes no new requests, finishes the ones that are open within 10 seconds, and stops.
 
-**So something has to start Strapi again**, such as `restart: unless-stopped` in Docker Compose. With one server, every tenant is offline until it has started. If the same error keeps coming back, pause the tenant from the log until it's fixed.
+**So something has to start Strapi again**, such as `restart: unless-stopped` in Docker Compose. With one server, every tenant is offline until it has started. With more, a load balancer that skips a server that doesn't answer hides most of it. If the same error keeps coming back, pause the tenant from the log until it's fixed.
 
 ## Database connections
 
@@ -71,7 +71,7 @@ One tenant can't use all the connections, but every tenant in a process shares o
 STRAPI_TENANT=acme PORT=1338 npx strapi start
 ```
 
-Then let your proxy send their hostname there. The process serves nobody else, and it shares scheduled jobs with the other servers.
+Then let your proxy send their hostname there, and requests from [inside your network](../your-network/) as well. The process serves nobody else, and it shares scheduled jobs with the other servers.
 
 ## Move content
 

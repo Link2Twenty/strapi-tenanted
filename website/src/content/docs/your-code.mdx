@@ -59,13 +59,7 @@ If your code shares one queue between requests, bind each job:
 queue.push(bind(() => sendReminder(entry.documentId)));
 ```
 
-Without `bind`, some libraries run a job as whichever tenant came before. Most of those jobs are refused, but one can also end up in the wrong database. We tried these with two busy tenants:
-
-| Library                                                  | Without `bind`                      |
-| -------------------------------------------------------- | ----------------------------------- |
-| `p-queue` 10, `p-limit` 7, `async-mutex`, `generic-pool` | Every job ran for the right tenant. |
-| `bottleneck` 2                                           | Nearly every job was refused.       |
-| `p-limit` 3, `async` 3, `fastq` 1                        | **Some went to the wrong tenant.**  |
+Do this whichever library you use. Without `bind`, some of them run a job as whichever tenant came before. Most of those jobs are refused, but **one that runs before the earlier request is over goes to the wrong database**.
 
 ## Scheduled jobs
 

@@ -52,7 +52,7 @@ export const createPostgresDatabase = (name, password = crypto.randomUUID()) =>
 
 /**
  * Creates the control database, and a user that can create databases and users. These are the same
- * statements as in the README.
+ * statements as in Getting started.
  */
 export const preparePostgres = async (env) => {
   const { DATABASE_NAME: database, PROVISIONER_USERNAME: creator } = env;

@@ -67,7 +67,8 @@ Strapi's [preview](https://docs.strapi.io/cms/features/preview) can show each te
 ```ts
 const getWebsite = () => {
   const tenant = strapi.service('plugin::strapi-tenanted.tenancy').current();
-  return tenant ? `https://${tenant.associatedHostnames[0]}` : "'self'";
+  const [hostname] = tenant?.associatedHostnames ?? [];
+  return hostname && `https://${hostname}`;
 };
 
 export default ({ env }) => ({
@@ -75,8 +76,9 @@ export default ({ env }) => ({
   preview: {
     enabled: true,
     config: {
-      allowedOrigins: [getWebsite],
-      handler: (uid, { documentId }) => `${getWebsite()}/preview/${documentId}`,
+      allowedOrigins: [() => getWebsite() ?? "'self'"],
+      // Without a website, there is no preview
+      handler: (uid, { documentId }) => getWebsite() && `${getWebsite()}/preview/${documentId}`,
     },
   },
 });

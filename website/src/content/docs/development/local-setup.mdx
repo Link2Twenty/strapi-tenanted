@@ -52,4 +52,4 @@ Set `UPLOAD_PROVIDER` to `aws-s3` in `playground/.env`, reset the playground and
 
 It keeps running in Docker when you stop the playground. To stop it, Postgres and the S3 server, run `npm run mysql:stop`.
 
-To use a MySQL server of your own, set `MYSQL_HOST`, `MYSQL_PORT` and `MYSQL_ROOT_PASSWORD`. The tests create databases and users on it, and delete them again.
+To use a MySQL server of your own, set `MYSQL_HOST`, `MYSQL_PORT` and `MYSQL_ROOT_PASSWORD`. The tests create databases and users on it, and delete them again. Their names start with `e2e-`, or with `t` and six random characters.

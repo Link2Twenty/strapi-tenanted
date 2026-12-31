@@ -21,7 +21,7 @@ description: Where things are, how to test your changes, and how to change this 
 npm run check
 ```
 
-It checks formatting, lints, checks types, runs the unit and integration tests, and verifies the package. You can also run each part on its own:
+It checks formatting, lints, checks types, runs the unit and integration tests, and verifies the package. The integration tests also start Postgres, an S3 server and a second MySQL server in Docker. You can also run each part on its own:
 
 | Command                    | What it does                                                                                 |
 | -------------------------- | -------------------------------------------------------------------------------------------- |
@@ -51,6 +51,12 @@ A mistake there can show one customer's content to another, and nobody may notic
 - **Look in the database, not only at the answer.** `tests/integration/isolation.test.mjs` counts rows in MySQL directly, so that a mistake in the plugin can't hide itself.
 - **Test two tenants at the same time.** Most mistakes only show when requests overlap.
 - **Break it on purpose.** Remove the line that you added, and check that a test fails.
+
+## Open a pull request
+
+- **Add a test** that fails without your change.
+- **Change the docs too**, if the plugin does something else than before. Keep them short, and in plain words.
+- **Start a commit message with a [gitmoji](https://gitmoji.dev) and a type**, such as `🐛 fix: keep the tenant when Strapi calls itself`. The rest of the message says why.
 
 ## This website
 
