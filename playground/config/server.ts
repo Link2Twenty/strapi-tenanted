@@ -11,6 +11,10 @@ export default ({ env }) => ({
   app: {
     keys: env.array('APP_KEYS'),
   },
+  webhooks: {
+    // An entry in a release only sends "releases.publish"
+    deduplicateReleaseWebhooks: true,
+  },
   cron: {
     enabled: true,
     // For the tests

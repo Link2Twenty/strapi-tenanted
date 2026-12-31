@@ -1,10 +1,12 @@
 import { isolateAddresses } from './isolation/addresses';
 import { isolateConfig } from './isolation/config';
 import { isolateCron } from './isolation/cron';
+import { refuseCustomOrder } from './isolation/custom-order';
 import { isolateDatabase } from './isolation/database';
-import { isolatePublicFolder } from './isolation/files';
+import { isolateFavicon, isolatePublicFolder } from './isolation/files';
 import { disableFirstAdminPage } from './isolation/first-admin';
 import { labelLogs } from './isolation/logs';
+import { isolateRateLimits } from './isolation/rate-limits';
 import { isolateRequests } from './isolation/requests';
 import { isolateSecrets } from './isolation/secrets';
 import { disableTransfers } from './isolation/transfer';
@@ -43,7 +45,10 @@ const register: Plugin.LoadedPlugin['register'] = async ({ strapi }) => {
   isolateConfig(strapi, tenancy, overrides);
   isolateSecrets(strapi, tenancy, overrides);
   isolateAddresses(strapi, tenancy);
-  isolatePublicFolder(strapi, getService(strapi, 'storage'));
+  isolateRateLimits(strapi, tenancy);
+  const storage = getService(strapi, 'storage');
+  isolatePublicFolder(strapi, storage);
+  isolateFavicon(strapi, tenancy, storage);
   disableFirstAdminPage(strapi);
   registerTenantMcpTools({ strapi });
 
@@ -59,8 +64,9 @@ const register: Plugin.LoadedPlugin['register'] = async ({ strapi }) => {
   // Also with a single tenant, because the servers for all tenants have the same jobs
   isolateCron(strapi, tenancy);
 
-  // Such a process can keep its webhooks in memory, like Strapi normally does
+  // Such a process can keep things in memory, like Strapi normally does
   if (tenancy.isPinned()) return;
+  refuseCustomOrder(strapi);
   isolateWebhooks(strapi, tenancy);
   disableTransfers(strapi);
 
