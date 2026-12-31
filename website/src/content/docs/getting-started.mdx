@@ -11,6 +11,8 @@ This is a proof of concept. Read [What to know first](../limitations/) before yo
 
 You need Strapi `5.68.0` or later, and MySQL or Postgres 14 or later. Every tenant shares the same code and content types.
 
+Strapi is [building multi-tenancy](https://feedback.strapi.io/developer-experience/p/multi-tenancy) for its Enterprise edition, with all tenants in one database. This plugin gives each tenant a database of their own, and works with the free version. [Paid features](../limitations/#strapi-features), such as releases, aren't supported.
+
 These words come up all the time:
 
 - A **tenant** is one of your customers, with a database, files and an admin panel of their own.

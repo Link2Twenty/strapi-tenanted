@@ -42,9 +42,8 @@ The plugin replaces parts of Strapi that aren't meant to be replaced. Run its te
 | Feature                     | What to expect                                                                                                                        |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | **Data transfer**           | `strapi transfer` is turned off. Use [export and import](../running-it/#move-content).                                                |
-| **Scheduled releases**      | Not picked up again after a restart.                                                                                                  |
 | **Custom order** of entries | Strapi doesn't start with `unstableCustomOrder`, because tenants would share it. It's an experimental feature that is off by default. |
-| **Enterprise features**     | Not tested.                                                                                                                           |
+| **Paid features**           | Not supported. With several tenants, a scheduled release can be lost, or go out after it was cancelled.                               |
 
 ## Databases
 
