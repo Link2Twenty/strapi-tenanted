@@ -10,6 +10,8 @@ Serves many customers ("tenants") from one Strapi 5 app, with a separate databas
 - **Pausing and deleting.** Deleted tenants can be restored for 30 days, with their database and files.
 - **Your own code stays the same.** Controllers and services don't need to know about tenants.
 
+Strapi is [building multi-tenancy](https://feedback.strapi.io/developer-experience/p/multi-tenancy) for its Enterprise edition, with all tenants in one database. This plugin gives each tenant a database of their own, and works with the free version. Paid features, such as releases, aren't supported.
+
 **This is a proof of concept.** Read [what is missing](#what-is-missing) before you use it for anything real.
 
 ## How it works
@@ -600,10 +602,10 @@ Then let your proxy send their `hostname` there. The process serves nobody else,
 
 ## What is missing
 
-- **Scheduled releases** are not picked up again after a restart, because Strapi only looks for them in the control database.
 - **A shared queue without `bind`** is only caught when the request that started it is over. A job for another tenant that runs before that still goes to the wrong database.
 - **Strapi's experimental custom order** of entries, `unstableCustomOrder`, doesn't work with more than one tenant, because it keeps its settings in memory. Strapi refuses to start with it, except in [a process for one tenant](#running-it-for-many-tenants).
-- **Enterprise features and other plugins** have not been tested, except for GraphQL and [strapi-identity](https://link2twenty.github.io/strapi-identity/) 0.10.2 or later. Code that loses track of its tenant gets an error. A plugin that keeps data in memory could still mix tenants up.
+- **Paid features** of Strapi aren't supported. With several tenants, a scheduled release can be lost, or go out after it was cancelled.
+- **Other plugins** have not been tested, except for GraphQL and [strapi-identity](https://link2twenty.github.io/strapi-identity/) 0.10.2 or later. Code that loses track of its tenant gets an error. A plugin that keeps data in memory could still mix tenants up.
 
 The plugin replaces parts of Strapi that are not meant to be replaced, such as `strapi.db.connection`. Run the tests before every Strapi update.
 
