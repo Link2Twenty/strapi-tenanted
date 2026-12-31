@@ -237,6 +237,7 @@ export const createApp = async ({
     dirs: { app: { root: dir }, static: { public: path.join(dir, 'public') } },
     'plugin::users-permissions.jwtSecret': 'users-secret',
     'admin.auth.secret': 'admin-secret',
+    'admin.secrets.encryptionKey': 'shared-key',
     ...config,
   };
   const origins: Record<string, Origin> = {};

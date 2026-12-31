@@ -34,6 +34,12 @@ const register: Plugin.LoadedPlugin['register'] = async ({ strapi }) => {
     );
   }
 
+  if (!strapi.config.get('admin.secrets.encryptionKey')) {
+    // Otherwise a new tenant's database would be created before its password turns out not to be storable
+    throw new Error(
+      'strapi-tenanted needs "secrets.encryptionKey" in config/admin, because it encrypts the passwords of tenants\' databases. Set it to a random value, such as from "openssl rand -hex 32", and keep a copy somewhere safe'
+    );
+  }
   refuseSharedCookies(strapi);
 
   const tenancy = getService(strapi, 'tenancy');

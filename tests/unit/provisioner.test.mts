@@ -111,6 +111,13 @@ describe('Creating tenants', () => {
     });
   });
 
+  it('needs an encryption key from the start, and not only once a database is there', async () => {
+    for (const key of [undefined, '']) {
+      const start = createApp({ config: { 'admin.secrets.encryptionKey': key } });
+      await assert.rejects(start, /needs "secrets\.encryptionKey" in config\/admin/);
+    }
+  });
+
   it('refuses input that is not valid', async () => {
     const admin = { email: 'ann@example.com', firstname: 'Ann', lastname: 'Lee' };
     const refused = [
