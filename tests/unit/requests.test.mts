@@ -34,6 +34,27 @@ describe('Requests', () => {
     }
   });
 
+  it('says which hostname to use instead, but only during development', async () => {
+    const { NODE_ENV } = process.env;
+    const hints = () => app.logged.filter(({ message }) => message.includes('gets a 404'));
+    try {
+      process.env.NODE_ENV = 'production';
+      await app.request('localhost');
+      assert.deepEqual(hints(), []);
+
+      process.env.NODE_ENV = 'development';
+      for (let times = 0; times < 2; times += 1) await app.request('localhost');
+      assert.equal(hints().length, 1);
+      assert.match(hints()[0].message, /"localhost" doesn't .* signs in at "root\.example\.test"/);
+
+      for (let i = 0; i < 20; i += 1) await app.request(`host-${i}.test`);
+      assert.equal(hints().length, 10);
+    } finally {
+      if (NODE_ENV === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = NODE_ENV;
+    }
+  });
+
   it('answers health checks on any hostname, without a tenant', async () => {
     let reached = false;
     await app.request('10.0.0.1', '/_health', async () => {

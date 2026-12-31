@@ -24,13 +24,35 @@ export const OWN_KEY = crypto.randomBytes(32).toString('hex');
 const hash = (value: string) => crypto.createHash('sha256').update(value).digest();
 const isSame = (a: string, b: string) => crypto.timingSafeEqual(hash(a), hash(b));
 
+// Anyone can send any hostname, so don't go on forever
+const MAX_HINTS = 10;
+
+/** Helps someone who opens "localhost" while they try the plugin. On a real server, this happens all day */
+const createHints = (strapi: Core.Strapi, controlHostnames: string[]) => {
+  const given = new Set<string>();
+  return (hostname: string) => {
+    if (process.env.NODE_ENV !== 'development') return;
+    if (given.has(hostname) || given.size >= MAX_HINTS) return;
+    given.add(hostname);
+    const known = controlHostnames.map((name) => JSON.stringify(name)).join(' or ');
+    strapi.log.warn(
+      `[strapi-tenanted] ${JSON.stringify(hostname)} doesn't belong to a tenant, so it gets a 404. The root user signs in at ${known}, and finds the hostnames of tenants there`
+    );
+  };
+};
+
 /** Runs each request as the tenant that it is for, or in the control database */
 export const createTenantMiddleware = (
   strapi: Core.Strapi,
   tenancy: Tenancy,
-  { internalKey, pathsWithoutTenant }: Pick<PluginConfig, 'internalKey' | 'pathsWithoutTenant'>
+  {
+    internalKey,
+    pathsWithoutTenant,
+    controlHostnames,
+  }: Pick<PluginConfig, 'internalKey' | 'pathsWithoutTenant' | 'controlHostnames'>
 ): Middleware => {
   const openPaths = new Set([HEALTH_CHECK_PATH, ...pathsWithoutTenant]);
+  const giveHint = createHints(strapi, controlHostnames);
   const keys = internalKey === undefined ? [OWN_KEY] : [OWN_KEY, internalKey];
 
   return async (ctx, next) => {
@@ -66,6 +88,7 @@ export const createTenantMiddleware = (
     };
     const tenant = await findTenant();
     if (!tenant || tenant.state === 'deleted' || tenant.state === 'purging') {
+      if (!tenant && !isInternal) giveHint(ctx.hostname);
       return ctx.notFound(isInternal ? 'Unknown tenant' : 'Unknown host');
     }
     if (tenant.state === 'paused') return ctx.serviceUnavailable('This site is paused');
