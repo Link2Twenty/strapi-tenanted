@@ -2,6 +2,16 @@
 
 Notable changes to this plugin, newest first.
 
+## 0.1.1
+
+### Patch Changes
+
+- 97eb887: Strapi doesn't start without `secrets.encryptionKey` in `config/admin`, and says how to set it. Before, creating a tenant without a key left a database behind, and trying again after adding the key failed.
+- 7e54dc1: A tenant's admin gets a clear message when a webhook, or a file from a URL, uses an address that Strapi can't reach. Before, it only said `fetch failed`.
+- 953cace: During development, the log says which hostname to open if you use one that no tenant has, such as `localhost`.
+- 9ff8b05: Running `strapi-tenanted` outside a Strapi project now says where to run it, instead of crashing. `strapi-tenanted --help` works in any folder.
+- 6ba97f6: When there is no root user yet, the start message shows the command that creates one. Before, it sent you to a page that this plugin turns off.
+
 ## 0.1.0
 
 The first release. Nobody has used it with real customers yet, so read [What to know first](https://link2twenty.github.io/strapi-tenanted/docs/limitations/) before you do.
