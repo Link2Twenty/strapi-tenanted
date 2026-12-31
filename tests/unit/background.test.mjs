@@ -236,6 +236,20 @@ describe('Work after a request', () => {
   });
 });
 
+describe('Work that is still going when Strapi stops', () => {
+  it('fails right away, because a closing database can keep it waiting for a minute', async () => {
+    const app = await createApp();
+    await app.migrate('acme');
+    const count = () => app.tenancy.run('acme', () => app.courses().count());
+    await count();
+
+    const closing = app.tenancy.close();
+    await assert.rejects(count(), /Strapi is stopping/);
+    await closing;
+    await app.stop();
+  });
+});
+
 describe('Work in a process for a single tenant', () => {
   it('can go on for as long as it likes', async () => {
     const app = await createApp({ pinned: 'acme' });

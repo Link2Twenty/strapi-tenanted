@@ -60,6 +60,10 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
   // Outside of any request, and so outside of any transaction too
   const runDetached = AsyncLocalStorage.snapshot();
 
+  // Set when Strapi stops. A job that is still going can ask for a connection just after its pool has
+  // turned everyone away, and would then wait for a minute, along with the whole process.
+  let isClosing = false;
+
   let warnedAt = 0;
   const connections = createConnectionLimiter(maxConnections, () => {
     if (Date.now() - warnedAt < FULL_WARNING_EVERY_MS) return;
@@ -372,7 +376,10 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
     getConnection(): Connection {
       const scope = getScope();
       assertOpen();
-      if (scope?.tenant) return getDatabase(scope.tenant).connection;
+      if (scope?.tenant) {
+        if (isClosing) throw new Error('Strapi is stopping, so its databases are closed');
+        return getDatabase(scope.tenant).connection;
+      }
       if (!scope && strapi.isLoaded) throw new TenantRequiredError();
       return controlConnection;
     },
@@ -389,6 +396,7 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
 
     /** Closes every tenant's connections, and gives strapi.db its own one back */
     async close(): Promise<void> {
+      isClosing = true;
       await Promise.all([...databases.values()].map((database) => database.destroy()));
       databases.clear();
       strapi.db.connection = controlConnection;

@@ -647,6 +647,8 @@ Changes to the plugin rebuild it, migrate the tenants and restart Strapi. If you
 
 Stop `npm run dev` before running the integration or browser tests, because they use the same playground files.
 
+GitHub runs all of these on every pull request. It also uses Node.js 24, and the oldest version of Strapi that the plugin supports if the playground has a newer one.
+
 ### Website
 
 The website and its documentation are in the `website` folder. To see your changes as you make them, run `npm --prefix website install` once, then `npm run website`.

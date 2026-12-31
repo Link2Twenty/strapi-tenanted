@@ -1,0 +1,162 @@
+name: Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Code and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check types
+        run: npm run test:ts
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Verify the package
+        run: npm run verify
+
+  integration:
+    name: Integration tests on Node ${{ matrix.node-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            playground/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the plugin and link it into the playground
+        run: npm run playground:link
+
+      # Otherwise the tests would have to wait for the downloads
+      - name: Start MySQL, Postgres and the S3 server
+        run: docker compose up --detach --wait --quiet-pull
+
+      - name: Run integration tests in the playground
+        run: npm run test:integration
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            playground/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start MySQL
+        run: npm run mysql:start
+
+      - name: Build the playground and run browser tests
+        run: npm run test:e2e
+
+      - name: Upload the traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: test-results
+
+  minimum-strapi:
+    name: Oldest supported Strapi
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            playground/package-lock.json
+
+      # The other jobs already test this version if the playground still has it
+      - name: Compare the versions
+        id: strapi
+        run: |
+          oldest=$(node -p "require('./package.json').peerDependencies['@strapi/strapi'].replace('^', '')")
+          current=$(node -p "require('./playground/package.json').dependencies['@strapi/strapi']")
+          echo "Oldest supported: $oldest. In the playground: $current."
+          if [ "$oldest" != "$current" ]; then echo "oldest=$oldest" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Install dependencies
+        if: steps.strapi.outputs.oldest
+        run: npm ci
+
+      - name: Build the plugin and link it into the playground
+        if: steps.strapi.outputs.oldest
+        run: npm run playground:link
+
+      - name: Install the oldest Strapi version that the plugin supports
+        if: steps.strapi.outputs.oldest
+        env:
+          VERSION: ${{ steps.strapi.outputs.oldest }}
+        run: |
+          npm --prefix playground install --no-save --no-audit --no-fund \
+            "@strapi/strapi@$VERSION" "@strapi/plugin-graphql@$VERSION" \
+            "@strapi/plugin-users-permissions@$VERSION" \
+            "@strapi/provider-email-nodemailer@$VERSION" \
+            "@strapi/provider-upload-aws-s3@$VERSION"
+
+      - name: Start MySQL, Postgres and the S3 server
+        if: steps.strapi.outputs.oldest
+        run: docker compose up --detach --wait --quiet-pull
+
+      - name: Run integration tests in the playground
+        if: steps.strapi.outputs.oldest
+        run: npm run test:integration

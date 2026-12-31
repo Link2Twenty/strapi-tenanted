@@ -32,6 +32,8 @@ It checks formatting, lints, checks types, runs the unit and integration tests, 
 | `npm run test:integration` | Starts the playground with temporary databases, folders and buckets, and tests it over HTTP. |
 | `npm run test:e2e`         | Tests the playground's admin panel in Chromium.                                              |
 
+GitHub runs all of these on every pull request. It also uses Node.js 24, and the oldest version of Strapi that the plugin supports if the playground has a newer one.
+
 The browser tests aren't part of `npm run check`. If Chromium doesn't start on Linux, install the libraries it needs with `sudo npx playwright install-deps chromium`.
 
 The test commands rebuild the plugin if you have changed it. Stop `npm run dev` before you run the integration or browser tests, because they use the same playground files.
