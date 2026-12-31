@@ -8,9 +8,34 @@ import type { PluginConfig } from '../config';
 
 type Raw = (sql: string, bindings: string[]) => Promise<unknown>;
 type Variable = { Variable_name: string; Value: string };
+type Connection = Core.Strapi['db']['connection'];
 
 // Together, these are different for every server, also for ones that were copied from each other
 const SERVER_VARIABLES = ['server_uuid', 'hostname', 'port', 'lower_case_table_names'];
+
+const identifyMysql = async (connection: Connection): Promise<unknown[]> => {
+  const [variables]: Variable[][] = await connection.raw(
+    'SHOW VARIABLES WHERE Variable_name IN (?, ?, ?, ?)',
+    SERVER_VARIABLES
+  );
+  const [[{ name }]] = await connection.raw('SELECT DATABASE() AS name');
+  const server = Object.fromEntries(variables.map((row) => [row.Variable_name, row.Value]));
+  // Most servers don't care about case in the name of a database, except on Linux
+  const isExact = server.lower_case_table_names === '0';
+  return [server, isExact ? name : String(name).toLowerCase()];
+};
+
+const identifyPostgres = async (connection: Connection, schema: unknown): Promise<unknown[]> => {
+  // Servers have an id too, but one that was copied from another keeps it. When it started is just as
+  // exact, and every user can see it. As a number, because dates depend on the user's time zone.
+  const { rows } = await connection.raw(
+    `SELECT extract(epoch FROM pg_postmaster_start_time())::text AS started,
+      current_database() AS name, current_schema() AS schema`
+  );
+  const [{ started, name, schema: defaultSchema }] = rows;
+  // Strapi can keep to one schema, so a database can have room for several tenants
+  return [started, name, schema ?? defaultSchema];
+};
 
 /** Creates and removes tenants' databases, as the MySQL user that is only allowed to do that */
 const createDatabases = ({ strapi }: { strapi: Core.Strapi }) => {
@@ -57,24 +82,20 @@ const createDatabases = ({ strapi }: { strapi: Core.Strapi }) => {
 
     /**
      * Describes which database a connection really opens. One server can be reached by several names and
-     * addresses, so for MySQL this asks the server who it is.
+     * addresses, so this asks the server who it is. With SQLite, there is only the name of the file.
      */
     async identify(connection: Record<string, unknown>): Promise<string> {
-      if (strapi.db.dialect.client !== 'mysql') {
-        return describeDatabase(tenancy.completeConnection(connection));
-      }
+      const { client } = strapi.db.dialect;
+      const complete = tenancy.completeConnection(connection);
+      if (client !== 'mysql' && client !== 'postgres') return describeDatabase(complete);
 
       const database = tenancy.openDatabase(connection);
       try {
-        const [variables]: Variable[][] = await database.connection.raw(
-          'SHOW VARIABLES WHERE Variable_name IN (?, ?, ?, ?)',
-          SERVER_VARIABLES
-        );
-        const [[{ name }]] = await database.connection.raw('SELECT DATABASE() AS name');
-        const server = Object.fromEntries(variables.map((row) => [row.Variable_name, row.Value]));
-        // Most servers don't care about case in the name of a database, except on Linux
-        const isExact = server.lower_case_table_names === '0';
-        return JSON.stringify([server, isExact ? name : String(name).toLowerCase()]);
+        const identity =
+          client === 'mysql'
+            ? await identifyMysql(database.connection)
+            : await identifyPostgres(database.connection, complete.schema);
+        return JSON.stringify(identity);
       } catch (error) {
         const { sqlMessage, message } = error as Error & { sqlMessage?: string };
         throw new Error(`Could not open the database: ${sqlMessage ?? message}`, { cause: error });

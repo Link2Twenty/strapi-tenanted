@@ -179,6 +179,36 @@ describe("Tenants' own settings in the playground", () => {
       }
     });
 
+    it('can still save a failed login, which Strapi reports after it has answered', async () => {
+      const email = 'someone@example.com';
+      const seen = [];
+      // Like the audit log, which is only there with a license
+      const unsubscribe = app.strapi.eventHub.subscribe(async (event, { user } = {}) => {
+        if (event !== 'admin.auth.error') return;
+        const find = app.strapi.db.query('admin::user').findOne({ where: { id: user?.id } });
+        seen.push([app.tenancy.current()?.id, (await find.catch((error) => error)).email]);
+      });
+      try {
+        for (const tenant of ['acme', 'globex']) {
+          await app.tenancy.run(tenant, () =>
+            app.strapi.service('admin::user').create({ email, isActive: true, roles: [] })
+          );
+          const { status } = await app.login(tenant, email);
+          assert.equal(status, 400);
+        }
+        for (let tries = 0; seen.length < 2; tries += 1) {
+          assert.ok(tries < 100, `Only saw ${JSON.stringify(seen)}`);
+          await sleep(20);
+        }
+        assert.deepEqual(seen.sort(), [
+          ['acme', email],
+          ['globex', email],
+        ]);
+      } finally {
+        unsubscribe();
+      }
+    });
+
     it('does not stop Strapi when nobody handles its errors', async () => {
       // The test runner would otherwise fail this test for it
       const others = process.listeners('unhandledRejection');

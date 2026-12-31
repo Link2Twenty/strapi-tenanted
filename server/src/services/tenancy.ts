@@ -273,6 +273,15 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
     },
 
     /**
+     * Runs a callback for the tenant of a request that can be over by now. Only for what Strapi is known to
+     * do that late: other code could have been started by one tenant, and be working for another.
+     */
+    reopen<T>(callback: () => T): T {
+      const scope = getScope();
+      return scope ? runInScope(scope.tenant, callback) : callback();
+    },
+
+    /**
      * Runs a callback the way Strapi itself runs, before there are any tenants: in the control database,
      * with the shared config, and for as long as it likes.
      */

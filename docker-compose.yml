@@ -21,6 +21,23 @@ services:
       timeout: 5s
       retries: 90
 
+  # Only for the tests
+  postgres:
+    image: postgres:17-alpine
+    command: -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=200
+    environment:
+      POSTGRES_PASSWORD: playground
+    ports:
+      - '127.0.0.1:5433:5432'
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, because the temporary server that sets the image up only listens on a socket
+      test: pg_isready --host=127.0.0.1 --username=postgres --quiet
+      interval: 1s
+      timeout: 5s
+      retries: 90
+
   # Works like Amazon S3, including its access checks
   s3:
     image: rustfs/rustfs:1.1.0
@@ -34,4 +51,5 @@ services:
 
 volumes:
   mysql:
+  postgres:
   s3:

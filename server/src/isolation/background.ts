@@ -18,6 +18,9 @@ export const STRAPI_BACKGROUND_WORK: Record<string, string[]> = {
   'plugin::content-releases.release-action': ['deletePlannedActions'],
 };
 
+// Strapi answers a failed login first, and looks up whose it was for the audit log in the meantime
+const LATE_EVENTS = ['admin.auth.error'];
+
 /**
  * Lets Strapi finish what it started for a tenant. The app's own code has to ask for that with `bind`,
  * because only its author knows whether it works for one tenant.
@@ -39,7 +42,10 @@ export const isolateBackgroundWork = (strapi: Core.Strapi, tenancy: Tenancy) => 
 
   // Such as webhooks and audit logs
   const emit = eventHub.emit.bind(eventHub);
-  eventHub.emit = (...args) => tenancy.prolong(() => emit(...args))();
+  eventHub.emit = (...args) =>
+    LATE_EVENTS.includes(args[0])
+      ? tenancy.reopen(() => emit(...args))
+      : tenancy.prolong(() => emit(...args))();
 
   for (const [uid, methods] of Object.entries(STRAPI_BACKGROUND_WORK)) {
     const service = strapi.service(uid as 'admin::auth') as unknown as Service | undefined;

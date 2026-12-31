@@ -178,6 +178,35 @@ describe('Work after a request', () => {
       await both;
       assert.deepEqual((await titlesAt('acme')).sort(), ['Event', 'Password']);
     });
+
+    it('knows whose a failed login was after the answer, but no other event', async () => {
+      const seen = [];
+      app.strapi.eventHub.subscribe(async (event) => {
+        if (event !== 'admin.auth.error' && event !== 'late') return;
+        const users = () => app.strapi.db.query('admin::user').count();
+        const result = await users().catch(({ name }) => name);
+        seen.push([event, app.tenancy.current()?.id ?? 'control', result]);
+      });
+      const emitLate = async () => {
+        await sleep(5);
+        await app.strapi.eventHub.emit('admin.auth.error');
+        await app.strapi.eventHub.emit('late');
+      };
+
+      for (const host of [hostOf('acme'), 'root.example.test']) {
+        let work;
+        await app.request(host, '/admin/login', async () => {
+          work = emitLate();
+        });
+        await work;
+      }
+      assert.deepEqual(seen, [
+        ['admin.auth.error', 'acme', 0],
+        ['late', 'acme', 'TenantEndedError'],
+        ['admin.auth.error', 'control', 0],
+        ['late', 'control', 'TenantEndedError'],
+      ]);
+    });
   });
 
   it('logs errors that nobody handled, instead of stopping for every tenant', async () => {
