@@ -41,6 +41,6 @@ A section has to exist in your `config` folder or belong to a plugin, so that a 
 - `server`, `database`, `middlewares`, `plugins` and `features`
 - everything in `admin`, except `apiToken`, `forgotPassword`, `secrets` and `transfer`
 
-For the upload plugin, use [`storage`](../files/#in-s3-or-with-another-provider) instead. Other plugins can also read a setting only once. A tenant's own one then has no effect.
+For the upload plugin, use [`storage`](../files/#in-s3-or-with-another-provider) instead. Other plugins can also read a setting only once. A tenant's own one then has no effect, unless the plugin has [separate memory](../limitations/#separate-memory).
 
 A tenant with their own email settings gets an email provider of their own. It can also be a different one, if your project has it installed.

@@ -46,7 +46,7 @@ describe("Tenants' own settings in the playground", () => {
     });
 
   before(async () => {
-    app = await startPlayground();
+    app = await startPlayground({ settings: { SEPARATE_MEMORY: 'api::course' } });
     await Promise.all([
       app.createTenant('acme', {
         config: {
@@ -120,6 +120,61 @@ describe("Tenants' own settings in the playground", () => {
     const removed = await update('globex', { config: { 'plugin::email': null } });
     assert.deepEqual(removed.json.data.configPaths, []);
     assert.equal(await send('globex'), 'app@example.com');
+  });
+
+  describe('in a service that remembers things', () => {
+    // Acme has a sender of their own, and always goes first
+    const readMemos = async (uid) => {
+      const seen = {};
+      for (const tenant of ['acme', 'globex']) {
+        await app.handleRequest(tenant, async () => {
+          const memo = app.strapi.service(uid);
+          seen[tenant] = [memo.getSender(), await memo.getFirstTitle()];
+        });
+      }
+      return seen;
+    };
+
+    before(async () => {
+      for (const tenant of ['acme', 'globex']) {
+        await app.allowPublic(tenant, `${COURSE}.find`);
+        await app.tenancy.run(tenant, () =>
+          app.strapi
+            .documents(COURSE)
+            .create({ data: { title: `${tenant} memo` }, status: 'published' })
+        );
+      }
+    });
+
+    after(async () => {
+      for (const tenant of ['acme', 'globex']) {
+        await app.tenancy.run(tenant, () => app.strapi.db.query(COURSE).deleteMany({}));
+      }
+    });
+
+    it('never belong to whichever tenant used it first', async () => {
+      const { acme, globex } = await readMemos('api::topic.memo');
+      assert.deepEqual([acme[0], globex[0]], ['app@example.com', 'app@example.com']);
+      // Why there is a setting for this
+      assert.equal(globex[1], 'acme memo');
+    });
+
+    it('are the own ones of each tenant with "separateMemory"', async () => {
+      assert.deepEqual(await readMemos('api::course.memo'), {
+        acme: ['hello@acme.test', 'acme memo'],
+        globex: ['app@example.com', 'globex memo'],
+      });
+    });
+
+    it('still get their content from the controllers of such an API', async () => {
+      for (const tenant of ['acme', 'globex', 'acme']) {
+        const { json } = await app.request(tenant, '/api/courses');
+        assert.deepEqual(
+          json.data.map(({ title }) => title),
+          [`${tenant} memo`]
+        );
+      }
+    });
   });
 
   describe('work that goes on after a request', () => {

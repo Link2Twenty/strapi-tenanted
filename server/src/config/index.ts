@@ -61,6 +61,11 @@ export type PluginConfig = {
    * what the database server allows.
    */
   maxConnections: number;
+  /**
+   * Plugins that remember things about the tenant that used them last, such as "plugin::my-plugin". They
+   * get services of their own for each tenant.
+   */
+  separateMemory: string[];
 };
 
 // MySQL allows 32 characters in a user name, and a tenant's id can take up 24 of them. Hyphens are
@@ -68,6 +73,8 @@ export type PluginConfig = {
 const DATABASE_PREFIX_RE = /^[a-z][a-z0-9-]{0,7}$/;
 
 const MIN_KEY_LENGTH = 32;
+
+const NAMESPACE_RE = /^(plugin|api)::[^.\s]+$/;
 
 const config: Plugin.LoadedPlugin['config'] = {
   default: {
@@ -81,6 +88,7 @@ const config: Plugin.LoadedPlugin['config'] = {
     // MySQL allows 151 by default, and the control database and new tenants need some too. Postgres only
     // allows 100, so there one of the two has to change
     maxConnections: 100,
+    separateMemory: [],
   },
   validator(config) {
     if (validateHostnames(config.controlHostnames, '"controlHostnames"').length === 0) {
@@ -123,6 +131,17 @@ const config: Plugin.LoadedPlugin['config'] = {
 
     if (!Number.isInteger(config.maxConnections) || Number(config.maxConnections) < 1) {
       throw new Error('"maxConnections" must be a whole number, and at least 1');
+    }
+
+    const { separateMemory } = config;
+    if (
+      !Array.isArray(separateMemory) ||
+      !separateMemory.every((name) => typeof name === 'string' && NAMESPACE_RE.test(name))
+    ) {
+      throw new Error('"separateMemory" must be a list of names such as "plugin::my-plugin"');
+    }
+    if (separateMemory.includes('plugin::strapi-tenanted')) {
+      throw new Error('"separateMemory" can\'t have "plugin::strapi-tenanted" in it');
     }
 
     if (typeof config.rootSessionHours !== 'number' || !(config.rootSessionHours > 0)) {

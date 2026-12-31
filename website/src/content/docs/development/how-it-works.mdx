@@ -32,6 +32,7 @@ Strapi keeps some things in memory, or in one place for the whole app. Each file
 | `email.ts`         | Gives a tenant with email settings their own provider.                                                                                                                           |
 | `webhooks.ts`      | Reads the webhooks of a tenant, or of the control hostname, from their database for each event. Strapi keeps one list in memory.                                                 |
 | `cron.ts`          | Runs scheduled jobs for every tenant, except the one that looks up Strapi's license.                                                                                             |
+| `memory.ts`        | Creates Strapi's services without a tenant, because Strapi keeps them for everyone. Gives plugins in `separateMemory` their own ones for each tenant.                            |
 | `background.ts`    | Lets Strapi finish what it starts without waiting for it, such as an email for a new password or a failed login in the audit log.                                                |
 | `transfer.ts`      | Turns `strapi transfer` off, because it stops lifecycle hooks for everyone.                                                                                                      |
 | `custom-order.ts`  | Refuses to start with Strapi's experimental custom order of entries, which keeps its settings in memory.                                                                         |

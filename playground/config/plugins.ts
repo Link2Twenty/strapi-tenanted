@@ -113,6 +113,7 @@ export default ({ env }) => {
           maxMinutes: env.float('PROVISIONING_MAX_MINUTES', 10),
         },
         maxConnections: env.int('MAX_CONNECTIONS', 100),
+        separateMemory: env.array('SEPARATE_MEMORY', []),
         uploads: {
           directory: env('TENANTS_DIRECTORY', 'tenants'),
           ...s3?.uploads,

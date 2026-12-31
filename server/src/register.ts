@@ -6,6 +6,7 @@ import { isolateDatabase } from './isolation/database';
 import { isolateFavicon, isolatePublicFolder } from './isolation/files';
 import { disableFirstAdminPage } from './isolation/first-admin';
 import { labelLogs } from './isolation/logs';
+import { isolateMemory } from './isolation/memory';
 import { isolateRateLimits } from './isolation/rate-limits';
 import { isolateRequests } from './isolation/requests';
 import { isolateSecrets } from './isolation/secrets';
@@ -67,6 +68,7 @@ const register: Plugin.LoadedPlugin['register'] = async ({ strapi }) => {
   // Such a process can keep things in memory, like Strapi normally does
   if (tenancy.isPinned()) return;
   refuseCustomOrder(strapi);
+  isolateMemory(strapi, tenancy);
   isolateWebhooks(strapi, tenancy);
   disableTransfers(strapi);
 
