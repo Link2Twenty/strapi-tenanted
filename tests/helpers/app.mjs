@@ -101,6 +101,7 @@ export const createApp = async ({
   upload = {},
   uploads = {},
   internalKey,
+  futureFlags = [],
   serverUrl = 'https://root.example.test',
   log,
 } = {}) => {
@@ -199,6 +200,7 @@ export const createApp = async ({
       has: (key) => key in settings,
     },
     admin: { routes: { admin: { routes: [{ handler: 'authentication.registerAdmin' }] } } },
+    features: { future: { isEnabled: (flag) => futureFlags.includes(flag) } },
     get dirs() {
       return this.config.get('dirs');
     },
@@ -235,7 +237,8 @@ export const createApp = async ({
       },
     },
     plugin: (name) => ({ upload: uploadPlugin, email: emailPlugin })[name],
-    get: (name) => ({ webhookRunner: runner, webhookStore: store })[name],
+    get: (name) =>
+      ({ webhookRunner: runner, webhookStore: store, middlewares: { extend() {} } })[name],
     service(uid) {
       if (uid.startsWith(PLUGIN)) {
         const name = uid.slice(PLUGIN.length);
@@ -278,14 +281,22 @@ export const createApp = async ({
     allowedEvents: new Map([['ENTRY_PUBLISH', 'entry.publish']]),
     findWebhooks: async () => {
       if (strapi.db.inTransaction()) throw new Error('Used the open transaction');
-      return webhooks[services.tenancy.current().id] ?? [];
+      return webhooks[services.tenancy.current()?.id ?? 'control'] ?? [];
     },
   };
   const runner = {
     webhooksMap: new Map(),
+    listeners: new Map(),
     queue: { subscribe: (callback) => (worker = callback), enqueue: (job) => worker(job) },
     add: (webhook) => runner.webhooksMap.set('entry.publish', [webhook]),
-    async executeListener({ event, info }) {
+    // Strapi takes the release from the context that the entry is published in
+    createListener(event) {
+      this.listeners.set(event, async (info) =>
+        this.queue.enqueue({ event, info, releaseId: info.releaseId })
+      );
+    },
+    async executeListener({ event, info, releaseId }) {
+      if (releaseId !== undefined) return;
       for (const { url } of this.webhooksMap.get(event) ?? []) sent.push({ url, info });
     },
   };

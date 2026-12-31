@@ -39,15 +39,12 @@ The plugin replaces parts of Strapi that aren't meant to be replaced. Run its te
 
 ## Strapi features
 
-| Feature                              | What to expect                                                                         |
-| ------------------------------------ | -------------------------------------------------------------------------------------- |
-| **Data transfer**                    | `strapi transfer` is turned off. Use [export and import](../running-it/#move-content). |
-| **Scheduled releases**               | Not picked up again after a restart.                                                   |
-| **Webhooks on the control hostname** | Never sent. Tenants' own webhooks work.                                                |
-| **Custom order** of entries          | Mixes tenants up. It's an experimental feature that is off by default.                 |
-| **Login rate limits**                | Shared, so attempts at one tenant count for the same email and IP address at another.  |
-| **`/favicon.ico`**                   | The same for every tenant.                                                             |
-| **Enterprise features**              | Not tested.                                                                            |
+| Feature                     | What to expect                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Data transfer**           | `strapi transfer` is turned off. Use [export and import](../running-it/#move-content).                                                |
+| **Scheduled releases**      | Not picked up again after a restart.                                                                                                  |
+| **Custom order** of entries | Strapi doesn't start with `unstableCustomOrder`, because tenants would share it. It's an experimental feature that is off by default. |
+| **Enterprise features**     | Not tested.                                                                                                                           |
 
 ## Databases
 

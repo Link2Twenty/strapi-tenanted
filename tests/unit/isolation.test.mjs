@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, before, beforeEach, describe, it } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 
 import { createApp } from '../helpers/app.mjs';
 
@@ -100,6 +100,75 @@ describe('Isolation', () => {
     }
   });
 
+  describe('rate limits', () => {
+    const ctx = (user) => ({ state: { user }, request: { ip: '10.0.0.1' } });
+    // The way that Strapi and its rate limiter use the settings
+    const getKey = async (limit, user) => {
+      const options = { prefixKey: 'ann@example.test:/login', ...limit };
+      return options.keyGenerator ? options.keyGenerator(ctx(user)) : 'shared';
+    };
+    const LIMITS = {
+      admins: () => app.strapi.config.get('admin.rateLimit'),
+      visitors: () => app.strapi.config.get('plugin::users-permissions.ratelimit'),
+      emails: () => app.strapi.config.get('plugin::email').ratelimit,
+    };
+
+    afterEach(() => {
+      delete app.settings['admin.rateLimit'];
+    });
+
+    it('counts the attempts at each tenant separately', async () => {
+      for (const [name, read] of Object.entries(LIMITS)) {
+        const keys = [];
+        for (const id of ['acme', 'globex', 'acme']) {
+          keys.push(await getKey(app.tenancy.run(id, read)));
+        }
+        assert.equal(keys[0], keys[2], name);
+        assert.notEqual(keys[0], keys[1], name);
+        assert.ok(keys[0].endsWith('|ann@example.test:/login|10.0.0.1'), keys[0]);
+      }
+    });
+
+    it('counts by user instead of address when someone is signed in', async () => {
+      const limit = app.tenancy.run('acme', LIMITS.visitors);
+      assert.ok((await getKey(limit, { id: 7 })).endsWith('|ann@example.test:/login|7'));
+    });
+
+    it("keeps the app's own settings, and its own way to count", async () => {
+      app.settings['admin.rateLimit'] = { max: 3, keyGenerator: async () => 'own' };
+      const [acme, globex] = ['acme', 'globex'].map((id) => app.tenancy.run(id, LIMITS.admins));
+      assert.equal(acme.max, 3);
+      assert.match(await getKey(acme), /\|own$/);
+      assert.notEqual(await getKey(acme), await getKey(globex));
+      assert.equal(
+        app.tenancy.run('acme', () => app.strapi.config.get('plugin::email')).provider,
+        'shared'
+      );
+    });
+
+    it('leaves the control hostname alone', () => {
+      app.tenancy.runInControlDatabase(() => {
+        assert.equal(LIMITS.admins(), undefined);
+        assert.equal(LIMITS.emails(), undefined);
+      });
+    });
+  });
+
+  describe("Strapi's custom order of entries", () => {
+    const futureFlags = ['unstableCustomOrder'];
+
+    it('stops Strapi from starting, because tenants would share it', async () => {
+      await assert.rejects(createApp({ futureFlags }), /unstableCustomOrder/);
+      globalThis.strapi = app.strapi;
+    });
+
+    it('is fine in a process for one tenant', async () => {
+      const own = await createApp({ futureFlags, pinned: 'acme' });
+      await own.stop();
+      globalThis.strapi = app.strapi;
+    });
+  });
+
   describe('cron jobs', () => {
     it('runs jobs from startup for every tenant', async () => {
       const seen = [];
@@ -135,6 +204,7 @@ describe('Isolation', () => {
       app.sent.length = 0;
       app.webhooks.acme = [{ url: 'https://acme.test' }];
       app.webhooks.globex = [{ url: 'https://globex.test' }];
+      app.webhooks.control = [{ url: 'https://control.test' }];
     });
 
     it("only uses the tenant's own webhooks", async () => {
@@ -150,7 +220,18 @@ describe('Isolation', () => {
       assert.deepEqual(app.sent, [{ url: 'https://globex.test', info: 2 }]);
     });
 
-    it('ignores events that are not for webhooks or not from a tenant', async () => {
+    it('uses those of the control database for events there', async () => {
+      await app.tenancy.runInControlDatabase(() => app.emit('entry.publish', 5));
+      assert.deepEqual(app.sent, [{ url: 'https://control.test', info: 5 }]);
+    });
+
+    it('keeps the release that an entry is published in, so Strapi can leave it out', async () => {
+      await app.tenancy.run('acme', () => app.emit('entry.publish', { releaseId: 1 }));
+      await app.tenancy.run('acme', () => app.emit('entry.publish', {}));
+      assert.deepEqual(app.sent, [{ url: 'https://acme.test', info: {} }]);
+    });
+
+    it('ignores events that are not for webhooks or have no database', async () => {
       await app.tenancy.run('acme', () => app.emit('admin.auth.success', 3));
       await app.emit('entry.publish', 4);
       assert.deepEqual(app.sent, []);

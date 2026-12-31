@@ -10,7 +10,13 @@ import type { Middleware } from 'koa';
 import type { Storage } from '../services/storage';
 import type { Tenancy } from '../services/tenancy';
 
+type MiddlewareFactory = (config: unknown, context: { strapi: Core.Strapi }) => Middleware;
+type Middlewares = {
+  extend(uid: string, change: (create: MiddlewareFactory) => MiddlewareFactory): void;
+};
+
 const UPLOADS_PATH = '/uploads/';
+const FAVICON_PATH = '/favicon.ico';
 // The same as Strapi's own public folder
 const PUBLIC_MAX_AGE_MS = 60_000;
 
@@ -37,6 +43,26 @@ export const isolateUploads = (strapi: Core.Strapi, storage: Storage) => {
       return Reflect.get(provider, key, provider);
     },
     has: (_target, key) => Reflect.has(storage.getProvider(shared), key),
+  });
+};
+
+/**
+ * Looks for the icon in the tenant's public folder first. Strapi answers this path before it gets to any
+ * public folder, so `servePublicFolders` never sees it.
+ */
+export const isolateFavicon = (strapi: Core.Strapi, tenancy: Tenancy, storage: Storage) => {
+  const middlewares = strapi.get('middlewares') as unknown as Middlewares;
+
+  middlewares.extend('strapi::favicon', (create) => (config, context) => {
+    const serveShared = create(config, context);
+    return (ctx, next) => {
+      const tenant = tenancy.current();
+      if (!tenant || ctx.path !== FAVICON_PATH) return serveShared(ctx, next);
+
+      const folder = storage.getPublicDir(tenant.id);
+      const serveOwn = serveStatic(folder, { index: false, maxage: PUBLIC_MAX_AGE_MS });
+      return serveOwn(ctx, async () => serveShared(ctx, next));
+    };
   });
 };
 

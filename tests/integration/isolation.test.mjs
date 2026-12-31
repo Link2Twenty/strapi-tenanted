@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { after, before, beforeEach, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { withRoot } from '../../scripts/lib/mysql.mjs';
@@ -181,6 +181,29 @@ describe('Tenants in the playground', () => {
       assert.equal((await create('acme')).status, 201);
       assert.equal((await create('globex')).status, 401);
     });
+
+    it("does not count failed attempts at another tenant's limit", async () => {
+      const attempt = async (tenant, url, body) =>
+        (await app.request(tenant, url, { method: 'POST', body })).status;
+      const attemptUntilRefused = async (...args) => {
+        for (let tries = 0; tries < 20; tries += 1) {
+          if ((await attempt(...args)) === 429) return;
+        }
+        assert.fail('Nothing limits this');
+      };
+
+      const email = 'someone@example.com';
+      for (const [url, body, status] of [
+        ['/admin/login', { email, password: 'wrong' }, 400],
+        ['/admin/forgot-password', { email }, 204],
+        // By address only, so this is about everyone behind the same one
+        ['/api/auth/local', { identifier: email, password: 'wrong' }, 400],
+      ]) {
+        await attemptUntilRefused('acme', url, body);
+        assert.equal(await attempt('globex', url, body), status, url);
+        assert.equal(await attempt('acme', url, body), 429, url);
+      }
+    });
   });
 
   describe('files', () => {
@@ -257,6 +280,19 @@ describe('Tenants in the playground', () => {
       assert.equal(await read('globex'), shared);
     });
 
+    it('lets a tenant have their own icon', async () => {
+      const read = (host) => app.requestHost(host, '/favicon.ico');
+      const shared = await read(CONTROL_HOST);
+      assert.equal(shared.status, 200);
+      fs.writeFileSync(path.join(app.folderOf('acme'), 'favicon.ico'), 'Acme');
+
+      const own = await read(hostOf('acme'));
+      assert.equal(own.json, 'Acme');
+      assert.equal(own.headers['x-content-type-options'], 'nosniff');
+      assert.equal((await read(hostOf('globex'))).json, shared.json);
+      assert.equal((await read(CONTROL_HOST)).json, shared.json);
+    });
+
     it("never serves the shared folder's uploads on a tenant's hostname", async () => {
       const { token } = await app.loginAsNewAdmin();
       const { id, url } = await app.upload(undefined, token, 'root.txt', 'text/plain', 'Root');
@@ -273,47 +309,115 @@ describe('Tenants in the playground', () => {
     });
   });
 
-  it('only sends a webhook for events at its own tenant', async () => {
+  describe('webhooks', () => {
     const received = [];
-    const receiver = http.createServer(async (req, res) => {
-      const body = JSON.parse((await req.toArray()).join(''));
-      received.push({ path: req.url, title: body.entry.title });
-      res.end();
-    });
-    await new Promise((resolve) => receiver.listen(0, '127.0.0.1', resolve));
+    let receiver;
 
-    try {
-      for (const tenant of ['acme', 'globex']) {
-        const { token } = await app.loginAsNewAdmin(tenant);
-        const { status } = await app.request(tenant, '/admin/webhooks', {
-          method: 'POST',
-          token,
-          body: {
-            name: 'Test',
-            url: `http://127.0.0.1:${receiver.address().port}/${tenant}`,
-            headers: {},
-            events: ['entry.publish'],
-          },
-        });
-        assert.equal(status, 201);
-      }
-
-      await createCourse('acme', 'Acme webhook');
-      await createCourse('globex', 'Globex webhook');
-      await waitFor(() => received.length >= 2);
+    const urlOf = (name) => `http://127.0.0.1:${receiver.address().port}/${name}`;
+    const waitForWebhooks = async (count) => {
+      await waitFor(() => received.length >= count);
       // Long enough for one that should not have been sent to arrive
       await sleep(300);
+      return received.sort((a, b) => a.path.localeCompare(b.path));
+    };
+
+    before(async () => {
+      receiver = http.createServer(async (req, res) => {
+        const body = JSON.parse((await req.toArray()).join(''));
+        received.push({ path: req.url, title: body.entry.title });
+        res.end();
+      });
+      await new Promise((resolve) => receiver.listen(0, '127.0.0.1', resolve));
+
+      for (const tenant of ['acme', 'globex', undefined]) {
+        const { token } = await app.loginAsNewAdmin(tenant);
+        const { status } = await app.requestHost(
+          tenant ? hostOf(tenant) : CONTROL_HOST,
+          '/admin/webhooks',
+          {
+            method: 'POST',
+            token,
+            body: {
+              name: 'Test',
+              url: urlOf(tenant ?? 'control'),
+              headers: {},
+              events: ['entry.publish'],
+            },
+          }
+        );
+        assert.equal(status, 201);
+      }
+    });
+
+    beforeEach(() => {
+      received.length = 0;
+    });
+
+    after(async () => {
+      await new Promise((resolve) => receiver.close(resolve));
+      for (const tenant of ['acme', 'globex', undefined]) {
+        const removeAll = () => app.strapi.db.query('strapi::webhook').deleteMany();
+        await (tenant
+          ? app.tenancy.run(tenant, removeAll)
+          : app.tenancy.runInControlDatabase(removeAll));
+      }
+    });
+
+    it('are only sent for events at their own tenant, or on the control hostname', async () => {
+      await createCourse('acme', 'Acme webhook');
+      await createCourse('globex', 'Globex webhook');
+      const { documentId } = await app.tenancy.runInControlDatabase(() =>
+        app.strapi.documents(COURSE).create({
+          data: { title: 'Control webhook' },
+          status: 'published',
+        })
+      );
+
+      try {
+        assert.deepEqual(await waitForWebhooks(3), [
+          { path: '/acme', title: 'Acme webhook' },
+          { path: '/control', title: 'Control webhook' },
+          { path: '/globex', title: 'Globex webhook' },
+        ]);
+      } finally {
+        await app.tenancy.runInControlDatabase(() =>
+          app.strapi.documents(COURSE).delete({ documentId })
+        );
+      }
+    });
+
+    it('leave out an entry in a release for a URL that hears about the release', async () => {
+      const store = app.strapi.get('webhookStore');
+      // Strapi only adds this event with a license
+      store.addAllowedEvent('RELEASES_PUBLISH', 'releases.publish');
+      const release = async (title) => {
+        const documents = app.strapi.documents(COURSE);
+        const { documentId } = await documents.create({ data: { title } });
+        // What Strapi does around each entry of a release
+        const releaseAction = { uid: COURSE, documentId, event: 'entry.publish' };
+        await app.strapi.requestContext.run(
+          { request: { url: '' }, state: { releaseId: 1, releaseAction } },
+          () => documents.publish({ documentId })
+        );
+      };
+
+      await app.tenancy.run('acme', async () => {
+        await store.createWebhook({
+          name: 'Releases',
+          url: urlOf('releases'),
+          headers: {},
+          events: ['entry.publish', 'releases.publish'],
+          isEnabled: true,
+        });
+        await release('In a release');
+      });
+      await createCourse('acme', 'On its own');
 
       assert.deepEqual(
-        received.sort((a, b) => a.path.localeCompare(b.path)),
-        [
-          { path: '/acme', title: 'Acme webhook' },
-          { path: '/globex', title: 'Globex webhook' },
-        ]
+        (await waitForWebhooks(3)).map(({ path, title }) => `${path} ${title}`).sort(),
+        ['/acme In a release', '/acme On its own', '/releases On its own']
       );
-    } finally {
-      await new Promise((resolve) => receiver.close(resolve));
-    }
+    });
   });
 
   describe('from inside the network', () => {
