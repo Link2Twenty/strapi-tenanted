@@ -67,6 +67,11 @@ export const startPlayground = async ({ s3 = false, postgres = false, settings =
     PORT: '0',
     ...settings,
   };
+  if (postgres) {
+    const { host, port } = databaseServer;
+    const user = `${env.DATABASE_USERNAME}:${env.DATABASE_PASSWORD}`;
+    env.DATABASE_URL = `postgres://${user}@${host}:${port}/${env.DATABASE_NAME}`;
+  }
   Object.assign(process.env, env);
   await (postgres ? preparePostgres(env) : prepareMysql(env));
   if (s3) {

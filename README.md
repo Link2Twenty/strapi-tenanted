@@ -104,6 +104,8 @@ If Strapi is behind a proxy, the proxy has to pass on the original `Host` header
 
 If MySQL is on another machine, set `ssl` in `config/database`. Recent versions of `mysql2` refuse to sign in with a password over an unencrypted connection unless you allow it.
 
+With Postgres, `config/database` can also have a `connectionString`, such as from `DATABASE_URL`. A tenant's own settings replace the ones in it.
+
 ### After each deploy
 
 Migrate the tenants before you start the new version:

@@ -4,6 +4,7 @@ import { createConnectionLimiter } from '../utils/connection-limiter';
 import { decryptJson } from '../utils/encryption';
 import { TenantEndedError, TenantNotReadyError, TenantRequiredError } from '../utils/errors';
 import { getService } from '../utils/get-service';
+import { splitConnectionString } from '../utils/split-connection-string';
 import { CONTROL_ID, normalizeHostname } from '../utils/validation';
 
 import type { ServerResponse } from 'node:http';
@@ -86,18 +87,22 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
 
   /** Fills in what a connection leaves out from the one in config/database */
   const completeConnection = (connection: Record<string, unknown>): Record<string, unknown> => {
-    const settings = strapi.db.config.connection.connection;
+    const { client, connection: settings } = strapi.db.config.connection;
     if (typeof settings !== 'object' || settings === null) {
       throw new Error(
         'strapi-tenanted needs an object in connection.connection in config/database'
       );
     }
-    return {
+    const shared = {
       ...settings,
       // Strapi hides the password from being listed, so spreading the settings leaves it out
       password: (settings as { password?: unknown }).password,
-      ...connection,
     };
+    if (client !== 'postgres') return { ...shared, ...connection };
+
+    const split = (part: Record<string, unknown>) =>
+      splitConnectionString(part, strapi.dirs.app.root);
+    return { ...split(shared), ...split(connection) };
   };
 
   // Strapi's own class sets up drivers the way it needs, such as how MySQL returns booleans

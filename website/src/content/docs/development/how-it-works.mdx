@@ -80,6 +80,7 @@ Encrypted values use Strapi's own `admin::encryption`, always with your key, als
 The plugin refuses access when it can't be sure. Keep that in mind when you change it:
 
 - A query without a tenant fails. It never goes to another database.
+- A tenant can't have a database that turns out to be the control database, whatever its settings say.
 - Changing tenant inside a transaction fails, because Strapi would send the queries to the first one's database.
 - Strapi doesn't start with an upload provider that would put everyone's files in one place.
 - If the control database is down, tenants keep working with the list that is in memory. Root users can't.

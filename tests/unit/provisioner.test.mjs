@@ -450,11 +450,19 @@ describe('Creating tenants', () => {
 
     it('only asks the servers where it could be', async () => {
       await create('acme', at('acme', 'mysql', 'acme'));
-      let asked = 0;
-      databases.identify = async () => (asked += 1);
+      const asked = new Set();
+      databases.identify = async ({ database }) => {
+        asked.add(database ?? 'control');
+        return String(database);
+      };
       await create('globex', at('globex', '10.0.0.5', 'globex'));
       await waitUntilDone('globex');
-      assert.equal(asked, 0);
+      assert.deepEqual([...asked].sort(), ['control', 'globex']);
+    });
+
+    it('refuses one that leads to the control database, whatever it is called', async () => {
+      databases.identify = async () => 'control';
+      await assert.rejects(create('acme', at('acme', '10.0.0.5', 'acme')), inUse);
     });
 
     it('looks again before it changes one that could not be reached at first', async () => {
