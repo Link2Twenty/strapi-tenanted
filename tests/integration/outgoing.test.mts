@@ -45,24 +45,28 @@ describe('Requests to an address that someone at a tenant chose', () => {
     const created = await app.requestHost(host, '/admin/webhooks', { method: 'POST', token, body });
     assert.equal(created.status, 201, JSON.stringify(created.json));
     const path = `/admin/webhooks/${created.json.data.id}/trigger`;
-    return (await app.requestHost(host, path, { method: 'POST', token })).json.data.statusCode;
+    return (await app.requestHost(host, path, { method: 'POST', token })).json.data;
   };
 
   it('does not send webhooks to a private address, also not after a redirect', async () => {
     const trigger = (url: string) => triggerWebhook(hostOf('acme'), tenant.token, url);
-    assert.equal(await trigger(`http://localhost:${port}/private`), 500);
+    // It says the same about both, so that nobody can find out which names there are in the network
+    const refused = await trigger(`http://localhost:${port}/private`);
+    assert.equal(refused.statusCode, 500);
+    assert.match(refused.message, /^Strapi can't reach this address/);
+    assert.deepEqual(await trigger('http://nothing.invalid/'), refused);
     assert.deepEqual(received, []);
-    assert.equal(await trigger(`http://127.0.0.1:${port}/redirect`), 500);
+    assert.equal((await trigger(`http://127.0.0.1:${port}/redirect`)).statusCode, 500);
     assert.deepEqual(paths(), ['/redirect']);
 
-    assert.equal(await trigger(`http://127.0.0.1:${port}/allowed`), 200);
+    assert.equal((await trigger(`http://127.0.0.1:${port}/allowed`)).statusCode, 200);
     assert.deepEqual(received.at(-1), { path: '/allowed', shared: undefined });
     assert.ok(app.logged.some(({ message }) => /"localhost" is a private address/.test(message)));
   });
 
   it('sends the webhooks of the root user anywhere, with the shared headers', async () => {
     const url = `http://localhost:${port}/private`;
-    assert.equal(await triggerWebhook(CONTROL_HOST, root.token, url), 200);
+    assert.equal((await triggerWebhook(CONTROL_HOST, root.token, url)).statusCode, 200);
     assert.deepEqual(received, [{ path: '/private', shared: 'for our own server' }]);
   });
 
@@ -72,7 +76,7 @@ describe('Requests to an address that someone at a tenant chose', () => {
       token: tenant.token,
       body: { urls: [`http://0.0.0.0:${port}/private`] },
     });
-    assert.match(json, /fetch failed/);
+    assert.match(json, /Strapi can't reach this address/);
     assert.deepEqual(received, []);
   });
 
