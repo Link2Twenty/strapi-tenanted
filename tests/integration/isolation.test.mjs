@@ -195,6 +195,20 @@ describe('Tenants in the playground', () => {
       assert.equal((await getMe('globex', acme.jwt)).status, 401);
     });
 
+    it("ignores another tenant's session, which plugins can use to remember who signed in", async () => {
+      const { cookie } = await app.handleRequest('acme', (ctx) => {
+        ctx.session.user = 'ann';
+      });
+      const readUser = async (tenant) => {
+        let user;
+        await app.handleRequest(tenant, (ctx) => (user = ctx.session.user), { cookie });
+        return user;
+      };
+
+      assert.equal(await readUser('acme'), 'ann');
+      assert.equal(await readUser('globex'), undefined);
+    });
+
     it("refuses another tenant's API token", async () => {
       const accessKey = await app.createApiToken('acme');
       const create = (tenant) =>

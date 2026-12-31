@@ -28,6 +28,31 @@ describe('Isolation', () => {
       assert.deepEqual([...read('acme'), ...read('globex')], secrets);
     });
 
+    it('signs cookies with different keys for each tenant, and with your own for the control database', () => {
+      const { app: koa } = app.strapi.server;
+      const read = (id) => app.tenancy.run(id, () => koa.keys);
+      const keys = [...read('acme'), ...read('globex')];
+
+      assert.equal(new Set([...keys, 'key-a', 'key-b']).size, 6);
+      assert.deepEqual([...read('acme'), ...read('globex')], keys);
+      assert.deepEqual(
+        app.tenancy.runInControlDatabase(() => koa.keys),
+        ['key-a', 'key-b']
+      );
+    });
+
+    it('also covers keys that the app sets itself', async () => {
+      const other = await createApp();
+      const { app: koa } = other.strapi.server;
+      koa.keys = ['key-c'];
+      const [key] = other.tenancy.run('acme', () => koa.keys);
+
+      assert.notEqual(key, 'key-c');
+      assert.deepEqual(koa.keys, ['key-c']);
+      await other.stop();
+      globalThis.strapi = app.strapi;
+    });
+
     it('leaves other settings alone', () => {
       app.tenancy.run('acme', () => {
         assert.equal(app.strapi.config.get('admin.auth.secret'), 'admin-secret');

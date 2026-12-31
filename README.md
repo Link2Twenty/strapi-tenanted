@@ -25,6 +25,7 @@ These would still mix tenants up, so the plugin deals with each one:
 | What               | The problem                                                                                 | What the plugin does                                                                          |
 | ------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Logins             | With one shared secret, user 5's token at one tenant works for user 5 at another            | Gives each tenant its own secrets, worked out from yours                                      |
+| Sessions           | Strapi signs their cookies with the same keys, so one from a tenant works at the others     | Signs them with different keys for each tenant                                                |
 | Login limits       | Strapi counts attempts in one list, so attempts at one tenant lock people out of the others | Counts them for each tenant                                                                   |
 | First admin user   | The first visitor of an empty admin panel becomes its super admin                           | Turns that page off                                                                           |
 | Webhooks           | Strapi keeps one list in memory, so a tenant's content goes to everyone's URLs              | Reads the tenant's webhooks from its database for each event                                  |
