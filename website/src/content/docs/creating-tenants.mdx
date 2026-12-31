@@ -28,7 +28,7 @@ You can create a tenant on the **Tenants** page or with the [HTTP API](../develo
      }'
    ```
 
-The answer comes straight away, with the status `provisioning`. Setting the tenant up takes a few seconds, so ask for `GET /api/strapi-tenanted/tenants/acme` until the `status` is `ready` or `failed`. If it's `failed`, the `error` says why, and you can [try again](../development/http-api/#tenants).
+The answer comes straight away, with the status `provisioning`. Setting the tenant up takes a few seconds, so ask for `GET /api/strapi-tenanted/tenants/acme` until the `status` is `ready` or `failed`, or `isInterrupted` is `true`. If it isn't `ready`, you can [try again](#if-it-doesnt-work).
 
 <Note type="warning">
 
@@ -58,6 +58,18 @@ They get every permission in the new tenant. There are two ways to give them a p
 - **Choose one for them**, with `password` in `admin`. It needs at least 8 characters, with an uppercase letter, a lowercase letter and a number. It's only stored as a hash, so pass it on in a safe way.
 
 Without an `admin`, only the root user can get in. They can [open the tenant](../root-user/) and invite someone.
+
+## If it doesn't work
+
+<Screenshot
+  name="interrupted"
+  alt="The Tenants page, where setting up one tenant was interrupted, with the reason and a button to try again"
+/>
+
+- **Failed** means that something went wrong. The page says what.
+- **Interrupted** means that the server that was setting the tenant up stopped before it was done, such as after a crash. It takes 15 minutes to notice that. Until then, the page says **Setting up**.
+
+Click **Try again** for both, or use [`retry`](../development/http-api/#tenants) in a script. The plugin continues after the last step that was finished.
 
 ## How many at once
 
