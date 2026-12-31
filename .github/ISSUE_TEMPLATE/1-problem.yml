@@ -1,0 +1,29 @@
+name: Report a problem
+description: Something doesn't work, or not the way the docs say
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What goes wrong?
+      description: And what did you expect instead? Leave out passwords, keys and the names of your customers.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      description: The steps, and the part of your config that matters. If it's about another plugin, say which one, and its version.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: What does the log say?
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: strapi-tenanted 0.1.0, Strapi 5.68.0, Node.js 24, MySQL 8.4
+    validations:
+      required: true
