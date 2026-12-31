@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 
 import { createApp } from '../helpers/app.mjs';
 
@@ -216,5 +216,99 @@ describe('Database while Strapi starts', () => {
 
   it('refuses an unknown STRAPI_TENANT', async () => {
     await assert.rejects(createApp({ pinned: 'initech' }), /no tenant with the id "initech"/);
+  });
+});
+
+describe('Database of a tenant that gets another connection', () => {
+  let app;
+
+  beforeEach(async () => {
+    app = await createApp({ tenants: ['acme'] });
+    await app.migrate('acme');
+    await app.migrate('moved');
+  });
+
+  afterEach(() => app.stop());
+
+  // Like another server did it, and this one reads the list of tenants again
+  const move = async () => {
+    const { encrypt } = app.strapi.service('admin::encryption');
+    await app.tenancy.runInControlDatabase(() =>
+      app.strapi.db.query('plugin::strapi-tenanted.tenant').update({
+        where: { tenantId: 'acme' },
+        data: { connection: encrypt(JSON.stringify(app.connectionOf('moved'))) },
+      })
+    );
+    await app.registry.refresh();
+  };
+  const add = (title) => app.courses().create({ data: { title } });
+  const clientOf = () => app.tenancy.run('acme', () => app.strapi.db.connection.client);
+
+  it('uses that one, and finishes what was going on in the old one', async () => {
+    const old = clientOf();
+    let releaseIt;
+    const isReleased = new Promise((resolve) => (releaseIt = resolve));
+    const transaction = app.tenancy.run('acme', () =>
+      app.strapi.db.transaction(async () => {
+        await add('Started before');
+        await isReleased;
+        await add('Finished after');
+        return app.courses().count();
+      })
+    );
+    while (old.pool.numUsed() === 0) await new Promise((resolve) => setImmediate(resolve));
+    // SQLite only has one connection, so this has to wait for the other one
+    const waiting = app.tenancy.run('acme', () => app.courses().count());
+    while (old.pool.numPendingAcquires() === 0) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    await move();
+    assert.notEqual(clientOf(), old);
+    await app.tenancy.run('acme', () => add('New'));
+    assert.equal(await app.tenancy.run('acme', () => app.courses().count()), 1);
+
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    assert.ok(old.pool, 'It was closed while it was in use');
+    releaseIt();
+    assert.equal(await transaction, 2);
+    assert.equal(await waiting, 2);
+    for (let tries = 0; old.pool; tries += 1) {
+      assert.ok(tries < 60, 'It is still open');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(await app.tenancy.run('acme', () => app.courses().count()), 1);
+  });
+
+  it('checks the tables of the new one before it is used', async () => {
+    assert.equal(await app.request('acme.example.test'), 200);
+    await move();
+    await app.tenancy.run('acme', () =>
+      app.strapi.db.connection('strapi_database_schema').update({ hash: 'old' })
+    );
+    assert.equal(await app.request('acme.example.test'), 503);
+  });
+
+  it('closes both when Strapi stops', async () => {
+    const old = clientOf();
+    await move();
+    const current = clientOf();
+    await app.strapi.db.destroy();
+    assert.deepEqual([old.pool, current.pool], [undefined, undefined]);
+    app = await createApp({ tenants: [] });
+  });
+
+  it('also does so in a process for one tenant', async () => {
+    await app.stop();
+    app = await createApp({ pinned: 'acme' });
+    await app.migrate('acme');
+    await app.migrate('moved');
+    const old = app.strapi.db.connection.client;
+    await move();
+    const current = app.strapi.db.connection.client;
+    assert.notEqual(current, old);
+    // The process keeps the tenant that it started with, which must not bring the old one back
+    assert.equal(app.strapi.db.connection.client, current);
+    assert.equal(clientOf(), current);
   });
 });

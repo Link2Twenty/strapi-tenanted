@@ -131,6 +131,17 @@ describe('Memory of services', () => {
 
     after(() => app.stop());
 
+    it('is forgotten when a tenant gets another database', async () => {
+      const get = (name) => serviceOf(app, 'settings').get(async () => name);
+      const tenant = app.registry.get('acme');
+      const { connection } = tenant;
+      assert.equal(await read('acme', () => get('old')), 'old');
+      tenant.connection = `${connection} `;
+      assert.equal(await read('acme', () => get('new')), 'new');
+      // Also gives the other tests a new start
+      tenant.connection = connection;
+    });
+
     it('is different for each tenant, and for the control database', async () => {
       const get = (name) => serviceOf(app, 'settings').get(async () => name);
       for (const id of TENANTS) assert.equal(await read(id, () => get(id)), id);

@@ -13,6 +13,7 @@ export const docsMenu = [
       'creating-tenants',
       'hostnames',
       'files',
+      'databases',
       'tenant-settings',
       'moving-customers',
       'pausing-and-deleting',

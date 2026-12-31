@@ -19,9 +19,9 @@ export const mysql: DatabaseServer = {
     return { database: name, user: name, password };
   },
 
-  async drop(raw, database, user) {
-    await raw('DROP DATABASE IF EXISTS ??', [database]);
-    await raw('DROP USER IF EXISTS ?', [user]);
+  async drop(raw, name) {
+    await raw('DROP DATABASE IF EXISTS ??', [name]);
+    await raw('DROP USER IF EXISTS ?', [name]);
   },
 
   async identify(connection) {

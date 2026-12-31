@@ -1,4 +1,6 @@
 // Prepares MySQL for the playground and the tests. The plugin creates the tenants' databases itself.
+import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import mysql from 'mysql2/promise';
 
 import { root, run } from './playground.mjs';
@@ -18,11 +20,24 @@ export const startMysql = () => {
   run('docker', ['compose', 'up', '--detach', '--wait', '--quiet-pull', 'mysql'], { cwd: root });
 };
 
-export const withRoot = async (callback) => {
+/**
+ * Starts the server that is only for one tenant. Returns how to connect to it, with the certificate that
+ * signed its own one.
+ */
+export const startOtherMysql = () => {
+  const service = 'mysql-other';
+  run('docker', ['compose', 'up', '--detach', '--wait', '--quiet-pull', service], { cwd: root });
+  const args = ['compose', 'exec', '-T', service, 'cat', '/var/lib/mysql/ca.pem'];
+  const { status, stdout, stderr } = spawnSync('docker', args, { cwd: root, encoding: 'utf8' });
+  if (status !== 0) throw new Error(`Could not read the certificate of ${service}: ${stderr}`);
+  return { host: '127.0.0.1', port: 3308, ssl: { ca: stdout } };
+};
+
+export const withRoot = async (callback, settings) => {
   const connection = await mysql.createConnection({
-    ...server,
+    ...(settings ?? server),
     user: 'root',
-    password: process.env.MYSQL_ROOT_PASSWORD || 'playground',
+    password: (!settings && process.env.MYSQL_ROOT_PASSWORD) || 'playground',
   });
   try {
     return await callback(connection);
@@ -57,8 +72,38 @@ export const prepareMysql = (env) =>
     ]);
   });
 
+/**
+ * Creates a database with a user of the same name, for a tenant who brings their own. Returns how to
+ * connect to it.
+ */
+export const createMysqlDatabase = (name, settings, password = crypto.randomUUID()) =>
+  withRoot(async (connection) => {
+    await connection.query('CREATE DATABASE ?? CHARACTER SET utf8mb4', [name]);
+    await connection.query('CREATE USER ? IDENTIFIED BY ?', [name, password]);
+    await connection.query('GRANT ALL PRIVILEGES ON ??.* TO ?', [name, name]);
+    return { ...settings, database: name, user: name, password };
+  }, settings);
+
+/** Copies everything in a database to an empty one, like mysqldump does. Both are open already */
+export const copyMysqlDatabase = async (from, to) => {
+  const [tables] = await from.query('SHOW FULL TABLES WHERE Table_type = "BASE TABLE"');
+  await to.query('SET foreign_key_checks = 0');
+  for (const [name] of tables.map(Object.values)) {
+    const [[{ 'Create Table': sql }]] = await from.query('SHOW CREATE TABLE ??', [name]);
+    await to.query(sql);
+    // As text, because the driver would turn dates and JSON into something else
+    const [rows] = await from.query({
+      sql: 'SELECT * FROM ??',
+      values: [name],
+      rowsAsArray: true,
+      typeCast: (field) => field.string('utf8'),
+    });
+    if (rows.length > 0) await to.query('INSERT INTO ?? VALUES ?', [name, rows]);
+  }
+};
+
 /** Deletes everything that prepareMysql and the plugin created with these settings */
-export const cleanMysql = (env) =>
+export const cleanMysql = (env, settings) =>
   withRoot(async (connection) => {
     const prefix = env.DATABASE_PREFIX;
     // Without this check, an empty prefix would match every database on the server
@@ -81,4 +126,4 @@ export const cleanMysql = (env) =>
       ...users.map((row) => row.name),
     ];
     for (const name of names) await connection.query('DROP USER IF EXISTS ?', [name]);
-  });
+  }, settings);

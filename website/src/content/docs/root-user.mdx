@@ -17,14 +17,14 @@ If a tenant requires MFA for every admin, such as with [strapi-identity](https:/
 
 To give someone only some of this, create a role on the control hostname. These are under **Strapi tenanted** on its **Plugins** tab:
 
-| Permission                        | What it allows                                                     |
-| --------------------------------- | ------------------------------------------------------------------ |
-| **See tenants**                   | Seeing the list, and which tenants have a problem.                 |
-| **Create tenants**                | Creating tenants, and trying again when that failed.               |
-| **Change hostnames and settings** | Changing a tenant's hostnames and [settings](../tenant-settings/). |
-| **Sign in to tenants**            | Opening a tenant, with every permission there.                     |
-| **Pause and resume tenants**      | Taking a tenant offline and back.                                  |
-| **Delete and restore tenants**    | Deleting a tenant, and restoring it.                               |
+| Permission                                     | What it allows                                                                                           |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **See tenants**                                | Seeing the list, and which tenants have a problem.                                                       |
+| **Create tenants**                             | Creating tenants, and trying again when that failed.                                                     |
+| **Change hostnames, settings and connections** | Changing a tenant's hostnames, [settings](../tenant-settings/) and [database connection](../databases/). |
+| **Sign in to tenants**                         | Opening a tenant, with every permission there.                                                           |
+| **Pause and resume tenants**                   | Taking a tenant offline and back.                                                                        |
+| **Delete and restore tenants**                 | Deleting a tenant, and restoring it.                                                                     |
 
 A tenant's own admins can't do any of this, whatever permissions they give themselves.
 

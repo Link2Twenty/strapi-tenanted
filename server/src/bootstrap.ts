@@ -10,7 +10,7 @@ import type { Plugin } from '@strapi/types';
 const ACTIONS = {
   read: 'See tenants',
   create: 'Create tenants',
-  update: 'Change hostnames and settings',
+  update: 'Change hostnames, settings and connections',
   open: 'Sign in to tenants',
   pause: 'Pause and resume tenants',
   delete: 'Delete and restore tenants',
@@ -37,6 +37,7 @@ const bootstrap: Plugin.LoadedPlugin['bootstrap'] = async ({ strapi }) => {
   const tenant = tenancy.current();
   if (tenant) {
     strapi.log.info(`[strapi-tenanted] Working on the tenant "${tenant.id}" only`);
+    await getService(strapi, 'databases').sign(tenant);
     // Super admins get every permission that exists, so a tenant's must not see these
     return;
   }

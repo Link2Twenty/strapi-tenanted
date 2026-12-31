@@ -1,3 +1,6 @@
+import { X509Certificate } from 'node:crypto';
+import { createSecureContext } from 'node:tls';
+
 import { RequestError } from './errors';
 
 export type NewAdmin = {
@@ -30,7 +33,8 @@ export type NewTenant = Hostnames & {
   admin?: NewAdmin;
 };
 
-export type TenantChanges = Partial<Hostnames> & Pick<NewTenant, 'config'>;
+/** In `connection`, null goes back to the shared setting */
+export type TenantChanges = Partial<Hostnames> & Pick<NewTenant, 'config' | 'connection'>;
 
 /** Stands for the control database in STRAPI_TENANT, so no tenant can have it as an id */
 export const CONTROL_ID = 'control';
@@ -42,11 +46,14 @@ const HOSTNAME_RE = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/;
 const MAX_HOSTNAME_LENGTH = 253;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+$/;
 
-const CHANGEABLE_FIELDS = ['hostname', 'associatedHostnames', 'config'];
-const TENANT_FIELDS = ['id', ...CHANGEABLE_FIELDS, 'connection', 'storage', 'admin'];
+const CHANGEABLE_FIELDS = ['hostname', 'associatedHostnames', 'config', 'connection'];
+const TENANT_FIELDS = ['id', ...CHANGEABLE_FIELDS, 'storage', 'admin'];
 const ADMIN_FIELDS = ['email', 'firstname', 'lastname', 'password'];
 // Drivers have options that read local files or run code, so only allow what a database needs
-const CONNECTION_FIELDS = ['host', 'port', 'database', 'schema', 'user', 'password', 'filename'];
+const CONNECTION_TEXTS = ['host', 'database', 'schema', 'user', 'password', 'filename'];
+const CONNECTION_FIELDS = [...CONNECTION_TEXTS, 'port', 'ssl'];
+const SSL_TEXTS = ['ca', 'cert', 'key'];
+const SSL_SWITCHES = ['rejectUnauthorized', 'verifyIdentity'];
 
 const UNSAFE_KEYS = ['__proto__', 'constructor', 'prototype'];
 
@@ -116,12 +123,63 @@ const validateAdmin = (value: unknown): NewAdmin => {
   };
 };
 
+/** Returns it as an object, because MySQL's driver doesn't take `true` */
+const validateSsl = (value: unknown): Record<string, unknown> | false => {
+  if (value === false) return false;
+  // Postgres's driver always looks at the name in the certificate, and MySQL's only if it is told to
+  if (value === true) return { verifyIdentity: true };
+  if (!isRecord(value)) {
+    throw new RequestError(400, '"connection.ssl" must be true, false or an object');
+  }
+  refuseUnknownFields(value, [...SSL_TEXTS, ...SSL_SWITCHES], 'connection.ssl.');
+
+  for (const [key, inner] of Object.entries(value)) {
+    const type = SSL_SWITCHES.includes(key) ? 'boolean' : 'string';
+    if (typeof inner !== type) {
+      const expected = type === 'boolean' ? 'true or false' : 'text';
+      throw new RequestError(400, `"connection.ssl.${key}" must be ${expected}`);
+    }
+  }
+  const { ca, cert, key } = value as Record<string, string | undefined>;
+  try {
+    // The drivers only find out when they connect, and then say nothing about where the mistake is
+    createSecureContext({ ca, cert, key });
+    // The line above accepts a `ca` without any certificate in it
+    for (const text of [ca, cert]) if (text !== undefined) new X509Certificate(text);
+  } catch {
+    throw new RequestError(400, '"connection.ssl" has a certificate or key that can\'t be read');
+  }
+  return value;
+};
+
 const validateConnection = (value: unknown): Record<string, unknown> => {
   if (!isRecord(value) || Object.keys(value).length === 0) {
     throw new RequestError(400, '"connection" must be an object with the database to use');
   }
   refuseUnknownFields(value, CONNECTION_FIELDS, 'connection.');
-  return value;
+
+  const { port, ssl } = value;
+  for (const key of CONNECTION_TEXTS) {
+    if (value[key] !== undefined && (typeof value[key] !== 'string' || value[key] === '')) {
+      throw new RequestError(400, `"connection.${key}" must be text`);
+    }
+  }
+  if (port !== undefined && !/^\d{1,5}$/.test(String(port))) {
+    throw new RequestError(400, '"connection.port" must be a number');
+  }
+  return { ...value, ...(ssl !== undefined && { ssl: validateSsl(ssl) }) };
+};
+
+/** The same, but null goes back to the shared setting */
+const validateConnectionChanges = (value: unknown): Record<string, unknown> => {
+  if (!isRecord(value)) return validateConnection(value);
+  const isRemoved = ([, inner]: [string, unknown]) => inner === null;
+  const removed = Object.fromEntries(Object.entries(value).filter(isRemoved));
+  refuseUnknownFields(removed, CONNECTION_FIELDS, 'connection.');
+
+  const rest = Object.fromEntries(Object.entries(value).filter((entry) => !isRemoved(entry)));
+  if (Object.keys(removed).length > 0 && Object.keys(rest).length === 0) return removed;
+  return { ...removed, ...validateConnection(rest) };
 };
 
 const validateStorage = (value: unknown): Record<string, unknown> => {
@@ -173,9 +231,9 @@ export const validateTenantChanges = (value: unknown): TenantChanges => {
   if (!isRecord(value)) throw new RequestError(400, 'The request needs a JSON object');
   refuseUnknownFields(value, CHANGEABLE_FIELDS);
 
-  const { hostname, associatedHostnames, config } = value;
-  if (hostname === undefined && associatedHostnames === undefined && config === undefined) {
-    throw new RequestError(400, 'Send "hostname", "associatedHostnames" or "config"');
+  const { hostname, associatedHostnames, config, connection } = value;
+  if ([hostname, associatedHostnames, config, connection].every((sent) => sent === undefined)) {
+    throw new RequestError(400, 'Send "hostname", "associatedHostnames", "config" or "connection"');
   }
   return {
     ...(hostname !== undefined && { hostname: validateHostname(hostname, '"hostname"') }),
@@ -183,15 +241,24 @@ export const validateTenantChanges = (value: unknown): TenantChanges => {
       associatedHostnames: validateHostnames(associatedHostnames, '"associatedHostnames"'),
     }),
     ...(config !== undefined && { config: validateConfig(config) }),
+    ...(connection !== undefined && { connection: validateConnectionChanges(connection) }),
   };
 };
 
-const LOCATION_FIELDS = ['host', 'port', 'socketPath', 'database', 'schema', 'filename'];
+const SERVER_FIELDS = ['host', 'port', 'socketPath'];
+const LOCATION_FIELDS = [...SERVER_FIELDS, 'database', 'schema', 'filename'];
 
-/** Describes which database a connection opens, whichever user it signs in as */
-export const describeDatabase = (connection: Record<string, unknown>): string =>
+const describe = (connection: Record<string, unknown>, fields: string[]): string =>
   JSON.stringify(
-    LOCATION_FIELDS.map((key) =>
+    fields.map((key) =>
       connection[key] === undefined ? null : String(connection[key]).toLowerCase()
     )
   );
+
+/** Describes which database a connection opens, whichever user it signs in as */
+export const describeDatabase = (connection: Record<string, unknown>): string =>
+  describe(connection, LOCATION_FIELDS);
+
+/** Whether two connections go to the same address, so that a password for one is meant for the other */
+export const isSameServer = (a: Record<string, unknown>, b: Record<string, unknown>): boolean =>
+  describe(a, SERVER_FIELDS) === describe(b, SERVER_FIELDS);

@@ -13,8 +13,8 @@ export type DatabaseServer = {
    * @param password - only has letters, numbers, hyphens and underscores
    */
   create(raw: Raw, name: string, password: string): Promise<Record<string, unknown>>;
-  /** Removes a database that `create` made, and its user */
-  drop(raw: Raw, database: string, user: string): Promise<void>;
+  /** Removes a database that `create` made, and the user that it made with it */
+  drop(raw: Raw, name: string): Promise<void>;
   /** Describes the server and the database that a connection opened, the same for every connection */
   identify(connection: Connection, schema: unknown): Promise<unknown[]>;
 };

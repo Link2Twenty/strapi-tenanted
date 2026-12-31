@@ -1,5 +1,6 @@
 import type { Core } from '@strapi/strapi';
 import type { PluginConfig } from '../config';
+import type { Tenant } from '../services/registry';
 import type { Tenancy } from '../services/tenancy';
 
 type Service = Record<PropertyKey, unknown>;
@@ -107,7 +108,7 @@ const isolateRegistry = (
   // By the tenant's uid, because a new tenant can get the id of one that was removed
   const copies = new Map<
     string,
-    { config: string | null; services: Map<string, Service | undefined> }
+    Pick<Tenant, 'config' | 'connection'> & { services: Map<string, Service | undefined> }
   >();
   // The services that everyone gets, which look for the tenant's own
   const followers = new WeakSet<object>();
@@ -134,13 +135,15 @@ const isolateRegistry = (
     if (!tenant) return undefined;
 
     let own = copies.get(tenant.uid);
-    // A service can have read the tenant's settings when it was created
-    if (own?.config !== tenant.config) {
-      own = { config: tenant.config, services: new Map() };
+    const { config, connection } = tenant;
+    // A service can have read the tenant's settings when it was created, or remember what is in a
+    // database that the tenant doesn't use any more
+    if (!own || own.config !== config || own.connection !== connection) {
+      own = { config, connection, services: new Map() };
       copies.set(tenant.uid, own);
     }
-    if (!own!.services.has(uid)) own!.services.set(uid, createOwn(uid));
-    return own!.services.get(uid);
+    if (!own.services.has(uid)) own.services.set(uid, createOwn(uid));
+    return own.services.get(uid);
   };
 
   registry.get = (uid) => {
