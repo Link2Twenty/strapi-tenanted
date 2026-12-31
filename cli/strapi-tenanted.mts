@@ -16,10 +16,22 @@ Run this from your Strapi project, after building it. Without any tenant ids, it
 tenant that is running or paused.`;
 
 const appDir = process.cwd();
-const requireFromApp = createRequire(path.join(appDir, 'package.json'));
-const { compileStrapi, createStrapi } = requireFromApp(
-  '@strapi/strapi'
-) as typeof import('@strapi/strapi');
+const appManifest = path.join(appDir, 'package.json');
+const requireFromApp = createRequire(appManifest);
+
+/** Only when it is needed, so that the help and what's wrong with an option are shown anywhere */
+const loadStrapi = (): typeof import('@strapi/strapi') => {
+  try {
+    // From a folder inside the project, Node.js finds Strapi, but Strapi doesn't find the project
+    fs.accessSync(appManifest);
+    requireFromApp.resolve('@strapi/strapi');
+  } catch {
+    throw new Error(
+      `Can't find a Strapi project in ${appDir}. Run this from the folder of your project, after installing its packages`
+    );
+  }
+  return requireFromApp('@strapi/strapi');
+};
 
 // Plugins can open a port when Strapi starts, and always the same one. The server that is running usually
 // has that already, and an error about it would stop this process. Nobody needs to reach this one, so
@@ -31,7 +43,7 @@ net.Server.prototype.listen = function listenAnywhere(this: net.Server, ...args:
 };
 
 // Like `strapi start`, this uses the last build, so it also works where the project is read-only
-const findDistDir = async () => {
+const findDistDir = async ({ compileStrapi }: typeof import('@strapi/strapi')) => {
   const requireFromStrapi = createRequire(requireFromApp.resolve('@strapi/strapi/package.json'));
   const { isUsingTypeScript, resolveOutDir } = requireFromStrapi('@strapi/typescript-utils');
   if (!(await isUsingTypeScript(appDir))) return appDir;
@@ -44,7 +56,7 @@ const findDistDir = async () => {
 // The plugin runs this for one tenant at a time, with STRAPI_TENANT set. Starting Strapi is what
 // creates the tables, roles and permissions.
 const migrateThisTenant = async (distDir: string) => {
-  const strapi = createStrapi({ appDir, distDir });
+  const strapi = loadStrapi().createStrapi({ appDir, distDir });
   // Jobs run on the servers. This process could stop in the middle of one.
   strapi.cron.start = () => strapi.cron;
   await strapi.load();
@@ -52,7 +64,9 @@ const migrateThisTenant = async (distDir: string) => {
 };
 
 const migrate = async (ids: string[], concurrency: number) => {
-  const strapi = createStrapi({ appDir, distDir: await findDistDir() });
+  const strapiPackage = loadStrapi();
+  const distDir = await findDistDir(strapiPackage);
+  const strapi = strapiPackage.createStrapi({ appDir, distDir });
   // This is enough to read the list of tenants, and doesn't change the control database
   await strapi.register();
   const registry = strapi.service('plugin::strapi-tenanted.registry') as unknown as Registry;
