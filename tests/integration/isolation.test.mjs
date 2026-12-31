@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -526,6 +527,89 @@ describe('Tenants in the playground', () => {
         const { status } = await call('/admin/init', { 'X-Strapi-Tenant-Host': host });
         assert.equal(status, 404, host);
       }
+    });
+  });
+
+  describe('from Strapi itself', () => {
+    // Like a plugin that downloads an image from Strapi to look at it
+    const COURSES = '/api/courses?filters[title][$endsWith]=course';
+    const getUrl = (path) =>
+      `http://127.0.0.1:${app.strapi.server.httpServer.address().port}${path}`;
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 2 });
+    const getWithHttp = (path, options) =>
+      new Promise((resolve, reject) => {
+        const request = http.get(getUrl(path), { agent, ...options }, async (response) => {
+          const text = (await response.toArray()).join('');
+          resolve({ status: response.statusCode, json: text.startsWith('{') && JSON.parse(text) });
+        });
+        request.on('error', reject);
+      });
+    const getWithFetch = async (path, options) => {
+      const response = await fetch(getUrl(path), options);
+      return { status: response.status, json: await response.json() };
+    };
+
+    after(() => agent.destroy());
+
+    it('keeps the tenant, also when requests share a connection', async () => {
+      await Promise.all(
+        Array.from({ length: 120 }, async (_, i) => {
+          const tenant = i % 2 ? 'acme' : 'globex';
+          const get = i % 3 ? getWithHttp : getWithFetch;
+          const response = await app.tenancy.run(tenant, () => get(COURSES));
+          assert.equal(response.status, 200);
+          assert.deepEqual(titles(response), [`${tenant} course`]);
+        })
+      );
+    });
+
+    it('stays in the control database', async () => {
+      for (const get of [getWithHttp, getWithFetch]) {
+        const { status } = await app.tenancy.runInControlDatabase(() => get('/admin/init'));
+        assert.equal(status, 200);
+      }
+    });
+
+    it('can still ask for another hostname or tenant', async () => {
+      await app.tenancy.run('acme', async () => {
+        const byHost = await getWithHttp(COURSES, { headers: { host: hostOf('globex') } });
+        assert.deepEqual(titles(byHost), ['globex course']);
+        const headers = { 'X-Strapi-Tenant': 'globex', 'X-Strapi-Tenant-Key': INTERNAL_KEY };
+        for (const get of [getWithHttp, getWithFetch]) {
+          assert.deepEqual(titles(await get(COURSES, { headers })), ['globex course']);
+        }
+      });
+    });
+
+    it('has no tenant outside of one, or when its request is over', async () => {
+      for (const get of [getWithHttp, getWithFetch]) {
+        assert.equal((await get(COURSES)).status, 404);
+        let getLater;
+        await app.tenancy.run('acme', async () => {
+          getLater = AsyncLocalStorage.bind(() => get(COURSES));
+        });
+        assert.equal((await getLater()).status, 404);
+      }
+    });
+
+    it('tells nobody else about it', async () => {
+      const seen = [];
+      const other = http.createServer((req, res) => {
+        seen.push(Object.keys(req.headers).filter((name) => name.startsWith('x-strapi')));
+        res.end('{}');
+      });
+      await new Promise((resolve) => other.listen(0, '127.0.0.1', resolve));
+      const url = `http://127.0.0.1:${other.address().port}`;
+      try {
+        await app.tenancy.run('acme', async () => {
+          await fetch(url);
+          await new Promise((resolve) => http.get(url, (res) => res.resume().on('end', resolve)));
+        });
+      } finally {
+        other.closeAllConnections();
+        other.close();
+      }
+      assert.deepEqual(seen, [[], []]);
     });
   });
 

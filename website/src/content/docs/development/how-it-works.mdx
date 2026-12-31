@@ -30,6 +30,7 @@ Strapi keeps some things in memory, or in one place for the whole app. Each file
 | `addresses.ts`     | Puts the tenant's hostname in links.                                                                                                                                             |
 | `files.ts`         | Gives each tenant their own public folder, icon and upload provider.                                                                                                             |
 | `email.ts`         | Gives a tenant with email settings their own provider.                                                                                                                           |
+| `own-requests.ts`  | Names the tenant in requests that Strapi's own code sends to Strapi, because the address of the server doesn't belong to one.                                                    |
 | `webhooks.ts`      | Reads the webhooks of a tenant, or of the control hostname, from their database for each event. Strapi keeps one list in memory.                                                 |
 | `cron.ts`          | Runs scheduled jobs for every tenant, except the one that looks up Strapi's license.                                                                                             |
 | `memory.ts`        | Creates Strapi's services without a tenant, because Strapi keeps them for everyone. Gives plugins in `separateMemory` their own ones for each tenant.                            |

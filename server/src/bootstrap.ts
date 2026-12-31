@@ -2,6 +2,7 @@ import { isolateBackgroundWork } from './isolation/background';
 import { isolateEmail } from './isolation/email';
 import { handleErrors } from './isolation/errors';
 import { isolateUploads, servePublicFolders } from './isolation/files';
+import { nameTenantInOwnRequests } from './isolation/own-requests';
 import { guardRootSessions } from './isolation/root-sessions';
 import { getService } from './utils/get-service';
 
@@ -17,9 +18,13 @@ const ACTIONS = {
 };
 
 let stopHandlingErrors: (() => void) | undefined;
+let stopNamingTenants: (() => void) | undefined;
 
 /** Gives Node.js its normal behavior back, for tests and for Strapi's own restarts */
-export const cleanUp = () => stopHandlingErrors?.();
+export const cleanUp = () => {
+  stopHandlingErrors?.();
+  stopNamingTenants?.();
+};
 
 const bootstrap: Plugin.LoadedPlugin['bootstrap'] = async ({ strapi }) => {
   const tenancy = getService(strapi, 'tenancy');
@@ -33,6 +38,7 @@ const bootstrap: Plugin.LoadedPlugin['bootstrap'] = async ({ strapi }) => {
   guardRootSessions(strapi, tenancy, getService(strapi, 'root'));
   // Strapi has added its own middlewares by now, so files get the same security headers as before
   strapi.server.use(servePublicFolders(strapi, tenancy, storage));
+  stopNamingTenants = nameTenantInOwnRequests(strapi, tenancy);
 
   const tenant = tenancy.current();
   if (tenant) {
