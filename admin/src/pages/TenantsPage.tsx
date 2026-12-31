@@ -84,8 +84,8 @@ const TenantsPage = () => {
   if (!tenants) return <Page.Loading />;
 
   const renderActions = (tenant: Tenant) => {
-    const { id, status } = tenant;
-    const next = CHANGES[status];
+    const { id, status, isInterrupted } = tenant;
+    const next = CHANGES[isInterrupted ? 'failed' : status];
     const isBusy = busyId === id;
 
     return (
@@ -129,16 +129,17 @@ const TenantsPage = () => {
     );
   };
 
-  const renderStatus = ({ id, status, error, purgeAt }: Tenant) => {
-    // Only looked for at tenants that should work
+  const renderStatus = ({ id, status, error, isInterrupted, purgeAt }: Tenant) => {
     const isBroken = status === 'ready' && id in problems;
-    const reason = error ?? (isBroken && problems[id]);
+    // The others can have a problem that is over by now
+    const reason = error ?? ((isBroken || isInterrupted) && problems[id]);
+    const label = isInterrupted ? 'interrupted' : isBroken ? 'broken' : status;
 
     return (
       <Flex direction="column" alignItems="flex-start" gap={1}>
-        <Status variant={isBroken ? 'danger' : STATUS_VARIANTS[status]} size="S">
+        <Status variant={isBroken || isInterrupted ? 'danger' : STATUS_VARIANTS[status]} size="S">
           <Typography variant="omega" fontWeight="semiBold">
-            {translate(isBroken ? 'status.broken' : `status.${status}`)}
+            {translate(`status.${label}`)}
           </Typography>
         </Status>
         {status === 'deleted' && purgeAt && (

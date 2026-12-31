@@ -26,6 +26,9 @@ describe('Creating tenants', () => {
     }
   };
 
+  const listInterrupted = async () =>
+    (await app.provisioner.list()).filter((tenant) => tenant.isInterrupted).map(({ id }) => id);
+
   beforeEach(async () => {
     app = await createApp({ tenants: [] });
   });
@@ -46,6 +49,7 @@ describe('Creating tenants', () => {
       associatedHostnames: [],
       status: 'ready',
       error: null,
+      isInterrupted: false,
       isUnused: false,
       purgeAt: null,
       configPaths: [],
@@ -652,9 +656,9 @@ describe('Creating tenants', () => {
         })
       );
     await setAge(16);
-    assert.deepEqual(await app.provisioner.listAbandoned(), ids);
+    assert.deepEqual(await listInterrupted(), ids);
     t.mock.timers.tick(60_000);
-    while ((await app.provisioner.listAbandoned()).length > 0) await setImmediate();
+    while ((await listInterrupted()).length > 0) await setImmediate();
     await assert.rejects(app.provisioner.retry('a'), { status: 409 });
   });
 
@@ -668,7 +672,7 @@ describe('Creating tenants', () => {
     );
     app.provisioner.migrate = () => new Promise(() => {});
     await app.provisioner.retry('acme');
-    assert.deepEqual(await app.provisioner.listAbandoned(), []);
+    assert.deepEqual(await listInterrupted(), []);
   });
 
   describe('with an existing database', () => {

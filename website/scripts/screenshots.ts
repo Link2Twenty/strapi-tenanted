@@ -122,6 +122,8 @@ const saveTable = async (page: Page, theme: string, name: string) => {
   await page.goto(urlOf('/admin/plugins/strapi-tenanted'));
   await page.getByRole('button', { name: 'Edit' }).first().waitFor();
   if (name === 'problem') await page.getByText('Not working').waitFor();
+  // The reason is loaded after the table
+  if (name === 'interrupted') await page.getByText(/^A server stopped/).waitFor();
 
   const main = (await page.getByRole('main').boundingBox())!;
   const table = (await page.getByRole('grid').or(page.getByRole('table')).first().boundingBox())!;
@@ -196,6 +198,21 @@ try {
     await saveTable(page, theme, 'tenants');
     await captureDialogs(page, theme);
   });
+
+  // As if the server that was setting this one up crashed a while ago
+  const setHooli = (state: string, updatedAt: Date) =>
+    withRoot((connection) =>
+      connection.query(
+        "UPDATE `e2e-root`.strapi_tenanted_tenants SET state = ?, updated_at = ? WHERE tenant_id = 'hooli'",
+        [state, updatedAt]
+      )
+    );
+  await setHooli('provisioning', new Date(Date.now() - 60 * 60_000));
+  await forEachTheme(async (page, theme) => {
+    await page.setViewportSize({ width: 960, height: 860 });
+    await saveTable(page, theme, 'interrupted');
+  });
+  await setHooli('paused', new Date());
 
   // As if someone forgot to migrate this one after an update
   await withRoot((connection) =>

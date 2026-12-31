@@ -65,6 +65,7 @@ describe('Managing tenants in the playground', () => {
         associatedHostnames: ['app.acme.test'],
         status: 'provisioning',
         error: null,
+        isInterrupted: false,
         isUnused: true,
         purgeAt: null,
         configPaths: [],

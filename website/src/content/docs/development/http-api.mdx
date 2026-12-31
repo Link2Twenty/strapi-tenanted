@@ -42,6 +42,7 @@ Each of these returns a tenant, or a list of them:
 | `associatedHostnames` | A list, which can be empty.                                                                                  |
 | `status`              | See [below](#statuses).                                                                                      |
 | `error`               | Why something failed, or `null`.                                                                             |
+| `isInterrupted`       | Whether the server that was setting it up stopped before it was done. You can then try again.                |
 | `isUnused`            | Whether the tenant has never worked. Deleting it then removes it straight away.                              |
 | `purgeAt`             | When a deleted tenant is removed for good, or `null`.                                                        |
 | `configPaths`         | Which [settings of their own](../../tenant-settings/) they have, without the values.                         |

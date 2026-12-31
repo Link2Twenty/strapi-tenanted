@@ -44,23 +44,24 @@ const createHealth = ({ strapi }: { strapi: Core.Strapi }) => {
     }
   };
 
-  const findProblem = async (
-    { id, status, error }: TenantDetails,
-    abandoned: string[]
-  ): Promise<string | null> => {
+  const findProblem = async ({
+    id,
+    status,
+    error,
+    isInterrupted,
+  }: TenantDetails): Promise<string | null> => {
     if (error) return error;
-    if (abandoned.includes(id)) return 'A server stopped while it was being set up. Try it again';
+    if (isInterrupted) return 'A server stopped while it was being set up. Try it again';
     return status === 'ready' ? checkDatabase(id) : null;
   };
 
   return {
     async check(): Promise<Health> {
       const tenants = await provisioner.list();
-      const abandoned = await provisioner.listAbandoned();
       await registry.refresh();
       const found = await Promise.all(
         tenants.map(async (tenant) => {
-          const problem = await findProblem(tenant, abandoned);
+          const problem = await findProblem(tenant);
           return problem ? [{ id: tenant.id, hostname: tenant.hostname, problem }] : [];
         })
       );
