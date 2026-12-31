@@ -19,7 +19,7 @@ If you have several servers, the others can take up to ten seconds to notice.
 
 ## When the 30 days are over
 
-The plugin removes the database, its MySQL user, the files and the tenant's place in the list. **This can't be undone.** If something can't be removed, the tenant's `error` says why, and the plugin tries again after an hour.
+The plugin removes the database, its user, the files and the tenant's place in the list. **This can't be undone.** If something can't be removed, the tenant's `error` says why, and the plugin tries again after an hour.
 
 - **What a customer brought isn't removed.** That goes for a database that you sent as `connection`. For files, your [`tearDown`](../files/#in-s3-or-with-another-provider) function decides.
 - **A tenant that never worked** is removed straight away, because there is nothing to keep. You can then correct a mistake and use the same ID.

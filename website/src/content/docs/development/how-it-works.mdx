@@ -43,7 +43,7 @@ Strapi keeps some things in memory, or in one place for the whole app. Each file
 
 `POST /tenants` only saves the tenant, and answers. The rest happens in the background, in [`server/src/services/provisioner.ts`](https://github.com/Link2Twenty/strapi-tenanted/blob/main/server/src/services/provisioner.ts):
 
-1. Create the database, and a MySQL user that can only open that one. For a database that the customer brought, check that nobody else uses it.
+1. Create the database, and a user that can only open that one. For a database that the customer brought, check that nobody else uses it.
 2. Prepare the folder or bucket for files.
 3. Start a second Strapi process that is limited to this tenant with `STRAPI_TENANT`. Strapi creates the tables, roles and permissions when it starts, so this doesn't have to do that itself.
 4. Add the first admin user, and the one that the root user signs in as.

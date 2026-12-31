@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createConnectionLimiter } from '../utils/connection-limiter';
 import { decryptJson } from '../utils/encryption';
 import { TenantEndedError, TenantNotReadyError, TenantRequiredError } from '../utils/errors';
+import { getServerMessage } from '../utils/get-server-message';
 import { getService } from '../utils/get-service';
 import { splitConnectionString } from '../utils/split-connection-string';
 import { CONTROL_ID, normalizeHostname } from '../utils/validation';
@@ -348,9 +349,7 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
           .orderBy('time', 'desc')
           .first();
       } catch (error) {
-        // Without the query, which says nothing to someone who only wants to know what is wrong
-        const { sqlMessage, message } = error as Error & { sqlMessage?: string };
-        const reason = sqlMessage ?? message;
+        const reason = getServerMessage(error) ?? (error as Error).message;
         throw new TenantNotReadyError(tenant.id, `its database can't be read (${reason})`);
       }
 

@@ -48,7 +48,7 @@ Only let people and scripts create and change tenants if you would trust them wi
 | `connection`          | No       | A database that they already have: `database`, `user`, `password`, and `host` and `port` if they are different from yours. |
 | `storage`             | No       | Settings for [where their files go](../files/#in-s3-or-with-another-provider), such as the name of a bucket.               |
 
-If you leave out `connection`, the plugin creates a database and a MySQL user that can only open that one. The last three fields can hold passwords, so they are stored encrypted and never sent back.
+If you leave out `connection`, the plugin creates a database, and a user that can only open that one. The last three fields can hold passwords, so they are stored encrypted and never sent back.
 
 ## The first admin user
 

@@ -26,9 +26,8 @@ const cli = path.join(playground, 'node_modules/strapi-tenanted/bin/strapi-tenan
 
 export const hostOf = (tenant) => `${tenant}.example.test`;
 
-// Starts the playground on a random port with its own MySQL databases, and returns helpers for
-// testing it over HTTP. It has a root user and no tenants. Tests create those through the API. With
-// Postgres, they have to bring a database.
+// Starts the playground on a random port with its own databases, and returns helpers for
+// testing it over HTTP. It has a root user and no tenants. Tests create those through the API.
 export const startPlayground = async ({ s3 = false, postgres = false, settings = {} } = {}) => {
   if (postgres) startPostgres();
   else startMysql();

@@ -11,7 +11,7 @@ The plugin's tests cover most of Strapi's own features. They don't cover other p
 
 | Kind of plugin | What goes wrong                                                                                               | What to do                                                                |
 | -------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| **Backups**    | Plugins that ask Strapi for its database only find the control database, so there is no backup of any tenant. | Back up the whole MySQL server, and your tenants' files.                  |
+| **Backups**    | Plugins that ask Strapi for its database only find the control database, so there is no backup of any tenant. | Back up the whole database server, and your tenants' files.               |
 | **Caching**    | Plugins that store answers by path, such as `/api/courses`, give one tenant's content to the others.          | Add the tenant to the cache key, or cache in front of Strapi by hostname. |
 | **Queues**     | Some libraries run a job as whichever tenant used the queue before.                                           | See [Working with tenants in code](../your-code/#queues).                 |
 
@@ -48,6 +48,6 @@ The plugin replaces parts of Strapi that aren't meant to be replaced. Run its te
 
 ## Databases
 
-The plugin can only create databases in MySQL. With another database, you have to create one for each tenant yourself, and send how to [connect to it](../creating-tenants/#fields).
+The plugin needs MySQL or Postgres. The user that creates databases for new tenants may also be able to change other users on that server, so don't share it with unrelated apps.
 
 With Postgres, `config/database` can also have a `connectionString`, such as from `DATABASE_URL`. A tenant's own settings replace the ones in it.

@@ -29,13 +29,13 @@ export default ({ env }) => ({
 
 ## Creating tenants
 
-| Setting                       | Default   | What it does                                                                                                             |
-| ----------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `provisioning.connection`     |           | How to connect as the user that creates databases. It's added to `config/database`, so only list what is different.      |
-| `provisioning.databasePrefix` | `tenant-` | Starts the name of every database and MySQL user that the plugin creates. Up to 8 lowercase letters, numbers or hyphens. |
-| `provisioning.maxMinutes`     | `10`      | How long setting up one tenant can take. After that it's stopped, and you can try again.                                 |
+| Setting                       | Default   | What it does                                                                                                                |
+| ----------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `provisioning.connection`     |           | How to connect as the user that creates databases. It's added to `config/database`, so only list what is different.         |
+| `provisioning.databasePrefix` | `tenant-` | Starts the name of every database and database user that the plugin creates. Up to 8 lowercase letters, numbers or hyphens. |
+| `provisioning.maxMinutes`     | `10`      | How long setting up one tenant can take. After that it's stopped, and you can try again.                                    |
 
-If you change the prefix, also change it in the `GRANT` for that MySQL user.
+If you change the prefix with MySQL, also change it in the `GRANT` for the user that creates databases.
 
 ## Files
 
@@ -52,10 +52,10 @@ There is an example with S3 in [Files](../files/#in-s3-or-with-another-provider)
 
 These are for each Strapi process.
 
-| Setting          | Default              | What it does                                                                                       |
-| ---------------- | -------------------- | -------------------------------------------------------------------------------------------------- |
-| `pool`           | `{ min: 0, max: 5 }` | The database connections of one tenant. `max` also limits how much of the server they can use.     |
-| `maxConnections` | `100`                | The connections of all tenants together. MySQL allows 151 by default, for everything that uses it. |
+| Setting          | Default              | What it does                                                                                                              |
+| ---------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `pool`           | `{ min: 0, max: 5 }` | The database connections of one tenant. `max` also limits how much of the server they can use.                            |
+| `maxConnections` | `100`                | The connections of all tenants together. For everything that uses it, MySQL allows 151 by default, and Postgres only 100. |
 
 ## Tenants and the root user
 

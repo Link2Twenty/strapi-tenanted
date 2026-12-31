@@ -5,7 +5,7 @@
 
 Serves many customers ("tenants") from one Strapi 5 app, with a separate database and separate files for each one. The hostname of a request decides which tenant it is for.
 
-- **New tenants through an API**, without a restart. The plugin creates the database and the MySQL user, and sets them up.
+- **New tenants through an API**, without a restart. The plugin creates the database and its user, and sets them up.
 - **A root user above the tenants**, who manages them and can sign in to any of them.
 - **Pausing and deleting.** Deleted tenants can be restored for 30 days, with their database and files.
 - **Your own code stays the same.** Controllers and services don't need to know about tenants.
@@ -38,9 +38,9 @@ These would still mix tenants up, so the plugin deals with each one:
 
 ## Setting it up
 
-You need Strapi `5.68.0` or later and MySQL. Every tenant shares the same content types and code.
+You need Strapi `5.68.0` or later, and MySQL or Postgres 14 or later. Every tenant shares the same content types and code.
 
-1. **Create the control database and a MySQL user that can create tenants.** The second user can only use names that start with `tenant-`:
+1. **Create the control database and a user that can create tenants.** In MySQL, the second user can only use names that start with `tenant-`:
 
    ```sql
    CREATE DATABASE control CHARACTER SET utf8mb4;
@@ -52,7 +52,19 @@ You need Strapi `5.68.0` or later and MySQL. Every tenant shares the same conten
    GRANT ALL PRIVILEGES ON `tenant-%`.* TO 'provisioner'@'%' WITH GRANT OPTION;
    ```
 
-   `CREATE USER` also allows changing and deleting any other user on the server, so don't share the server with unrelated apps.
+   In Postgres, the names can't be limited:
+
+   ```sql
+   CREATE ROLE control LOGIN PASSWORD 'a-strong-password';
+   GRANT control TO CURRENT_USER;
+   CREATE DATABASE control OWNER control;
+   REVOKE CONNECT ON DATABASE control FROM PUBLIC;
+
+   CREATE ROLE provisioner LOGIN PASSWORD 'another-strong-password' CREATEDB CREATEROLE;
+   GRANT CONNECT ON DATABASE control TO provisioner;
+   ```
+
+   In both, the second user may also be able to change and delete other users on the server, so don't share the server with unrelated apps.
 
 2. **Turn the plugin on** in `config/plugins.ts`:
 
@@ -444,7 +456,7 @@ If the customer already has the same `JWT_SECRET` as your shared config or as an
 
 Nobody is signed out by either one, so everything continues where it stopped. A tenant that was paused when it was deleted is still paused after you restore it. If the app was updated in the meantime, the tenant's status is `provisioning` for a few seconds while it is migrated.
 
-Every server looks for tenants whose time is up once an hour. It then removes what the plugin created: the database, its MySQL user, the files, and the tenant's place in the list. **This can't be undone.** If something can't be removed, the tenant's `error` says why, and the plugin tries again after an hour.
+Every server looks for tenants whose time is up once an hour. It then removes what the plugin created: the database, its user, the files, and the tenant's place in the list. **This can't be undone.** If something can't be removed, the tenant's `error` says why, and the plugin tries again after an hour.
 
 - **What a customer brought isn't removed.** That goes for a database that was sent as `connection`. For files with another upload provider, [`uploads.tearDown`](#in-s3-or-with-any-other-upload-provider) decides.
 - **A tenant that has never worked** is removed straight away, because there is nothing to keep. Its `isUnused` is `true`. That lets you correct a mistake and use the id again.
@@ -570,7 +582,7 @@ Jobs that you add at startup, such as in `config/server`, run once for every ten
 
 ## Running it for many tenants
 
-**Database connections.** Each Strapi process opens up to `pool.max` connections for a tenant, and up to `maxConnections` for all tenants together. When they are all in use, tenants wait for each other and share them fairly, and the log says so. Set `max_connections` in MySQL to more than all your processes can use together: `maxConnections` and Strapi's own pool for each one. Leave some for the processes that set up and migrate tenants.
+**Database connections.** Each Strapi process opens up to `pool.max` connections for a tenant, and up to `maxConnections` for all tenants together. When they are all in use, tenants wait for each other and share them fairly, and the log says so. Set `max_connections` in MySQL or Postgres to more than all your processes can use together: `maxConnections` and Strapi's own pool for each one. Leave some for the processes that set up and migrate tenants. Postgres only allows 100 by default, so there you have to raise it or lower `maxConnections`.
 
 **Busy tenants.** `pool.max` also keeps one tenant from using the whole server, because the rest of their requests wait for a connection. But all tenants in a process share one processor core, so a very busy one still slows the others down. You can give that tenant a process of its own, with the same code and settings:
 
@@ -590,7 +602,6 @@ Then let your proxy send their `hostname` there. The process serves nobody else,
 
 - **Scheduled releases** are not picked up again after a restart, because Strapi only looks for them in the control database.
 - **A shared queue without `bind`** is only caught when the request that started it is over. A job for another tenant that runs before that still goes to the wrong database.
-- **Creating databases** only works with MySQL. With Postgres, create one for each tenant yourself and send its `connection`.
 - **Strapi's experimental custom order** of entries, `unstableCustomOrder`, doesn't work with more than one tenant, because it keeps its settings in memory. Strapi refuses to start with it, except in [a process for one tenant](#running-it-for-many-tenants).
 - **Enterprise features and other plugins** have not been tested, except for GraphQL and [strapi-identity](https://link2twenty.github.io/strapi-identity/) 0.10.2 or later. Code that loses track of its tenant gets an error. A plugin that keeps data in memory could still mix tenants up.
 

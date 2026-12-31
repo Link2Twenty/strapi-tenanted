@@ -78,7 +78,8 @@ const config: Plugin.LoadedPlugin['config'] = {
     keepDeletedForDays: 30,
     // Every tenant has its own pool, so an idle one should not hold any connections
     pool: { min: 0, max: 5 },
-    // MySQL allows 151 by default, and the control database and new tenants need some too
+    // MySQL allows 151 by default, and the control database and new tenants need some too. Postgres only
+    // allows 100, so there one of the two has to change
     maxConnections: 100,
   },
   validator(config) {
