@@ -25,10 +25,10 @@ export const postgres: DatabaseServer = {
     return { database: name, user: name, password, schema: 'public' };
   },
 
-  async drop(raw, database, user) {
+  async drop(raw, name) {
     // Other servers can still have connections open, which would stop this
-    await raw('DROP DATABASE IF EXISTS ?? WITH (FORCE)', [database]);
-    await raw('DROP ROLE IF EXISTS ??', [user]);
+    await raw('DROP DATABASE IF EXISTS ?? WITH (FORCE)', [name]);
+    await raw('DROP ROLE IF EXISTS ??', [name]);
   },
 
   async identify(connection, schema) {

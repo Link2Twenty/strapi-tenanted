@@ -64,6 +64,8 @@ A claim lasts a minute, and is renewed while the job runs. If a server stops hal
 
 Every tenant has a pool of connections, and those don't know about each other. [`server/src/utils/connection-limiter.ts`](https://github.com/Link2Twenty/strapi-tenanted/blob/main/server/src/utils/connection-limiter.ts) limits how many are open together. When all of them are in use, whoever has the fewest goes first, idle ones of others are closed, and busy tenants give some of theirs back.
 
+If a tenant gets another `connection`, each server opens a new pool when it notices. The old one is closed when everything that was using it is done.
+
 ## What is stored
 
 These are in the control database. Strapi creates the tables in every database, but the others stay empty.
@@ -75,6 +77,8 @@ These are in the control database. Strapi creates the tables in every database, 
 | `ticket`     | Hashed codes for the **Open** button. Each one works once, for one tenant, for 30 seconds.         |
 | `job`        | When each scheduled job last ran for each tenant.                                                  |
 
+Each tenant's database also has a small table, `strapi_tenanted_owner`, that says whose it is. The plugin looks there before a tenant [moves to another database](../../databases/#move-to-another-server). It isn't a content type, because `strapi import` would then replace it.
+
 Encrypted values use Strapi's own `admin::encryption`, always with your key, also if a tenant has one of their own.
 
 ## When something goes wrong
@@ -83,6 +87,8 @@ The plugin refuses access when it can't be sure. Keep that in mind when you chan
 
 - A query without a tenant fails. It never goes to another database.
 - A tenant can't have a database that turns out to be the control database, whatever its settings say.
+- A tenant can only move to a database that has their own content, and only while they are paused.
+- A database password is never sent to another server than the one that it's for.
 - Changing tenant inside a transaction fails, because Strapi would send the queries to the first one's database.
 - Strapi doesn't start with an upload provider that would put everyone's files in one place.
 - If the control database is down, tenants keep working with the list that is in memory. Root users can't.

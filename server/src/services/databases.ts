@@ -9,6 +9,12 @@ import { describeDatabase } from '../utils/validation';
 import type { Core } from '@strapi/strapi';
 import type { PluginConfig } from '../config';
 import type { DatabaseServer, Raw } from '../databases/types';
+import type { Tenant } from './registry';
+
+type Database = Core.Strapi['db'];
+
+// Only in tenants' databases. Not a content type, because `strapi import` replaces what is in those
+const OWNER_TABLE = 'strapi_tenanted_owner';
 
 const SERVERS: Record<string, DatabaseServer | undefined> = { mysql, postgres };
 
@@ -47,6 +53,28 @@ const createDatabases = ({ strapi }: { strapi: Core.Strapi }) => {
     }
   };
 
+  /** Opens a database that is not in use, just to look at it */
+  const look = async <T>(
+    connection: Record<string, unknown>,
+    callback: (database: Database) => Promise<T>
+  ): Promise<T> => {
+    const database = tenancy.openDatabase(connection);
+    try {
+      return await callback(database);
+    } catch (error) {
+      const reason = getServerMessage(error) ?? (error as Error).message;
+      throw new Error(`Could not open the database: ${reason}`, { cause: error });
+    } finally {
+      await database.destroy();
+    }
+  };
+
+  const readOwner = async (database: Database): Promise<string | undefined> => {
+    if (!(await database.getSchemaConnection().hasTable(OWNER_TABLE))) return undefined;
+    const row = await database.getConnection(OWNER_TABLE).select('tenant_uid').first();
+    return row?.tenant_uid;
+  };
+
   return {
     /** Creates a database with a user that can only open that one. Returns how to connect to it */
     create(id: string): Promise<Record<string, unknown>> {
@@ -63,22 +91,47 @@ const createDatabases = ({ strapi }: { strapi: Core.Strapi }) => {
       const complete = tenancy.completeConnection(connection);
       if (!server) return describeDatabase(complete);
 
-      const database = tenancy.openDatabase(connection);
-      try {
-        return JSON.stringify(await server.identify(database.connection, complete.schema));
-      } catch (error) {
-        const reason = getServerMessage(error) ?? (error as Error).message;
-        throw new Error(`Could not open the database: ${reason}`, { cause: error });
-      } finally {
-        await database.destroy();
-      }
+      return look(connection, async (database) =>
+        JSON.stringify(await server.identify(database.connection, complete.schema))
+      );
     },
 
-    /** Removes a database that `create` made, and its user. This can't be undone */
-    drop: ({ database, user }: Record<string, unknown>): Promise<void> =>
-      connect('remove the database', (server, raw) =>
-        server.drop(raw, String(database), String(user))
-      ),
+    /**
+     * Notes whose database the current one is, in the database itself. A copy has the same note, so it
+     * can be told apart from an empty database, or another tenant's.
+     */
+    async sign({ uid }: Tenant): Promise<void> {
+      const { db } = strapi;
+      const hasTable = () => db.getSchemaConnection().hasTable(OWNER_TABLE);
+      if (!(await hasTable())) {
+        try {
+          await db.getSchemaConnection().createTable(OWNER_TABLE, (table) => {
+            table.integer('id').primary();
+            table.string('tenant_uid').notNullable();
+          });
+        } catch (error) {
+          // Another process can have done this at the same time
+          if (!(await hasTable())) throw error;
+        }
+      }
+      if ((await readOwner(db)) === uid) return;
+      await db
+        .getConnection(OWNER_TABLE)
+        .insert({ id: 1, tenant_uid: uid })
+        .onConflict('id')
+        .merge();
+    },
+
+    /** The uid of the tenant whose content a database has, if it has any */
+    findOwner: (connection: Record<string, unknown>): Promise<string | undefined> =>
+      look(connection, readOwner),
+
+    /**
+     * Removes a database that `create` made, and its user. This can't be undone. The user has the same
+     * name, while the one in the connection can have been changed to someone else.
+     */
+    drop: ({ database }: Record<string, unknown>): Promise<void> =>
+      connect('remove the database', (server, raw) => server.drop(raw, String(database))),
   };
 };
 

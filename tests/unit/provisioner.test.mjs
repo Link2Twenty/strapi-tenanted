@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 
@@ -126,6 +127,18 @@ describe('Creating tenants', () => {
       { connection: 'mysql://root@localhost' },
       { connection: { database: 'a', typeCast: 'x' } },
       { connection: { database: 'a', infileStreamFactory: 'x' } },
+      { connection: { database: 5 } },
+      { connection: { database: 'a', password: null } },
+      { connection: { database: 'a', port: '/tmp/mysql.sock' } },
+      ...[
+        'Amazon RDS',
+        null,
+        { capath: '/etc/ssl' },
+        { rejectUnauthorized: 'false' },
+        { ca: ['a'] },
+        { ca: 'not a certificate' },
+        { cert: '-----BEGIN CERTIFICATE-----', key: 'x' },
+      ].map((ssl) => ({ connection: { database: 'a', ssl } })),
       { admin: {} },
       { admin: { ...admin, email: 'ann' } },
       { admin: { ...admin, lastname: ' ' } },
@@ -271,6 +284,214 @@ describe('Creating tenants', () => {
       await app.lifecycle.delete('acme');
       await assert.rejects(update('acme', { hostname: 'a.test' }), /because it is deleted/);
       assert.deepEqual(await app.rows('hostname'), before);
+    });
+  });
+
+  describe('changing the connection', () => {
+    const PLUGIN = 'plugin::strapi-tenanted';
+    let databases;
+
+    const update = (id, connection) => app.provisioner.update(id, { connection });
+    const rowOf = async (id) => (await app.rows('tenant')).find((row) => row.tenantId === id);
+    const readConnection = async (id) =>
+      JSON.parse(app.strapi.service('admin::encryption').decrypt((await rowOf(id)).connection));
+    const titles = (id) =>
+      app.tenancy.run(id, async () => (await app.courses().findMany()).map(({ title }) => title));
+    const add = (id, title) => app.tenancy.run(id, () => app.courses().create({ data: { title } }));
+    const setRow = (id, data) =>
+      app.tenancy.runInControlDatabase(() =>
+        app.strapi.db.query(`${PLUGIN}.tenant`).update({ where: { tenantId: id }, data })
+      );
+    // Copies the database of a tenant, like someone who moves it to another server
+    const copy = (id, name) => {
+      const { filename } = app.connectionOf(name);
+      fs.copyFileSync(app.connectionOf(id).filename, filename);
+      return { filename };
+    };
+
+    beforeEach(async () => {
+      databases = app.strapi.service(`${PLUGIN}.databases`);
+      for (const id of ['acme', 'globex']) {
+        await create(id);
+        await waitUntilDone(id);
+        // What the other process does when it updates the database
+        await app.tenancy.run(id, () => databases.sign(app.registry.get(id)));
+        await add(id, `${id} before`);
+      }
+    });
+
+    it('moves a paused tenant to a copy of its database', async () => {
+      await app.lifecycle.pause('acme');
+      const moved = copy('acme', 'moved');
+      assert.equal((await update('acme', moved)).status, 'paused');
+      assert.equal(await app.request(hostOf('acme')), 503);
+
+      await app.lifecycle.resume('acme');
+      assert.equal(await app.request(hostOf('acme')), 200);
+      await add('acme', 'acme after');
+      assert.deepEqual(await titles('acme'), ['acme before', 'acme after']);
+      assert.deepEqual(await titles('globex'), ['globex before']);
+
+      // The old one did not get what was saved later
+      await app.lifecycle.pause('acme');
+      const kept = copy('acme', 'kept');
+      await update('acme', kept);
+      assert.deepEqual(await titles('acme'), ['acme before']);
+    });
+
+    it('refuses to move a tenant that is running, because something could still be saved', async () => {
+      await assert.rejects(update('acme', copy('acme', 'moved')), {
+        status: 409,
+        message: /Pause "acme" first/,
+      });
+      assert.deepEqual(await readConnection('acme'), app.connectionOf('acme'));
+    });
+
+    it("refuses a database without the tenant's own content", async () => {
+      await app.lifecycle.pause('acme');
+      await app.migrate('empty');
+      for (const connection of [app.connectionOf('empty'), copy('globex', 'copy-of-globex')]) {
+        await assert.rejects(update('acme', connection), {
+          status: 409,
+          message: /doesn't have the content of "acme"/,
+        });
+      }
+      // Someone could have brought a copy of this tenant's database for a new one
+      const taken = copy('acme', 'taken');
+      app.provisioner.migrate = () => new Promise(() => {});
+      await create('initech', { connection: taken });
+      await assert.rejects(update('acme', taken), { status: 409, message: /already uses that/ });
+      assert.deepEqual(await readConnection('acme'), app.connectionOf('acme'));
+    });
+
+    it('does not remove a database that it did not create, or the old one', async () => {
+      const dropped = [];
+      databases.drop = async (connection) => dropped.push(connection);
+      await setRow('acme', { hasDatabase: true });
+      await update('acme', { password: 'new' });
+      assert.equal((await rowOf('acme')).hasDatabase, true);
+
+      await app.lifecycle.pause('acme');
+      await update('acme', copy('acme', 'moved'));
+      assert.equal((await rowOf('acme')).hasDatabase, false);
+      assert.ok(app.logged.some(({ message }) => /"acme" has another database now/.test(message)));
+
+      await app.lifecycle.delete('acme');
+      await setRow('acme', { purgeAt: new Date(0) });
+      await app.lifecycle.purgeDue();
+      assert.equal(await rowOf('acme'), undefined);
+      assert.deepEqual(dropped, []);
+    });
+
+    it('lets a new password in while the tenant keeps running', async () => {
+      const { migrate } = app.provisioner;
+      let migrated = 0;
+      app.provisioner.migrate = async (id) => {
+        migrated += 1;
+        await migrate(id);
+      };
+      assert.equal((await update('acme', { user: 'ann', password: 'first' })).status, 'ready');
+      await update('acme', { password: 'second' });
+      const filename = app.connectionOf('acme').filename;
+      assert.deepEqual(await readConnection('acme'), {
+        filename,
+        user: 'ann',
+        password: 'second',
+      });
+      assert.ok(!(await rowOf('acme')).connection.includes('second'));
+      assert.equal(await app.request(hostOf('acme')), 200);
+      assert.deepEqual(await titles('acme'), ['acme before']);
+
+      // Back to the shared one
+      await update('acme', { user: null, password: null });
+      assert.deepEqual(await readConnection('acme'), { filename });
+      // Nothing in the database is different, so there is no reason to start another Strapi
+      assert.equal(migrated, 0);
+    });
+
+    it('accepts a new password when the old one does not work any more', async () => {
+      databases.identify = async ({ filename, password }) => {
+        if (password !== 'new') throw new Error('Could not open the database: Access denied');
+        return filename;
+      };
+      await assert.rejects(update('acme', { password: 'typo' }), {
+        status: 400,
+        message: 'Could not open the database: Access denied',
+      });
+      assert.deepEqual(await readConnection('acme'), app.connectionOf('acme'));
+      assert.equal((await update('acme', { password: 'new' })).status, 'ready');
+    });
+
+    it('never sends a password to another server than the one that it is for', async () => {
+      const asked = [];
+      const message = 'Send "connection.password" too, because this is another server';
+      databases.identify = async (connection) => {
+        asked.push(connection);
+        return connection.filename;
+      };
+      // The shared one
+      const elsewhere = { host: 'db.evil.test' };
+      const connection = { ...app.connectionOf('initech'), ...elsewhere };
+      await assert.rejects(create('initech', { connection }), { status: 400, message });
+      // The tenant's own
+      await update('acme', { password: 'secret' });
+      asked.length = 0;
+      for (const changes of [elsewhere, { port: 3399 }, { ...elsewhere, password: null }]) {
+        await assert.rejects(update('acme', changes), { status: 400, message });
+      }
+      assert.deepEqual(asked, []);
+
+      await update('acme', { ...elsewhere, password: 'for-that-server' });
+      // Without its own, it would be the shared one
+      await assert.rejects(update('acme', { password: null }), { status: 400, message });
+    });
+
+    it('can correct the database of a tenant that never worked', async () => {
+      const { identify } = databases;
+      databases.identify = async (connection) => {
+        if (connection.password === 'typo') throw new Error('Could not open the database: no');
+        return identify(connection);
+      };
+      const connection = { ...app.connectionOf('typo'), password: 'typo' };
+      await create('initech', { connection });
+      assert.equal((await waitUntilDone('initech')).status, 'failed');
+
+      const used = { ...app.connectionOf('globex'), password: 'right' };
+      await assert.rejects(update('initech', used), { status: 409, message: /already uses that/ });
+      const right = { ...app.connectionOf('initech'), password: 'right' };
+      assert.equal((await update('initech', right)).status, 'failed');
+      await app.provisioner.retry('initech');
+      assert.equal((await waitUntilDone('initech')).status, 'ready');
+    });
+
+    it('does not wait forever for a server that does not answer', async (t) => {
+      databases.identify = () => new Promise(() => {});
+      t.mock.method(AbortSignal, 'timeout', () =>
+        AbortSignal.abort(new DOMException('Too long', 'TimeoutError'))
+      );
+      await assert.rejects(update('acme', { password: 'new' }), {
+        status: 400,
+        message: 'The database did not answer in 15 seconds',
+      });
+    });
+
+    it('refuses what is not valid, or not possible', async () => {
+      for (const connection of [
+        {},
+        null,
+        { typeCast: null },
+        { ssl: { ca: null } },
+        { password: '' },
+        { socketPath: '/tmp/mysql.sock' },
+      ]) {
+        await assert.rejects(
+          update('acme', connection),
+          { status: 400 },
+          JSON.stringify(connection)
+        );
+      }
+      await app.lifecycle.delete('acme');
+      await assert.rejects(update('acme', { password: 'new' }), /because it is deleted/);
     });
   });
 
@@ -430,7 +651,7 @@ describe('Creating tenants', () => {
     // What each address leads to
     const servers = { '10.0.0.5': 'one', mysql: 'one', '10.0.0.6': 'two' };
     const at = (id, host, database = 'strapi') => ({
-      connection: { ...app.connectionOf(id), host, database },
+      connection: { ...app.connectionOf(id), host, database, password: 'secret' },
     });
 
     beforeEach(() => {

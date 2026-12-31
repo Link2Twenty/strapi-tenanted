@@ -21,6 +21,27 @@ services:
       timeout: 5s
       retries: 90
 
+  # Only for the tests: a server that one tenant has for itself. It refuses connections without SSL, and
+  # makes its own certificate the first time. Without performance_schema, it needs much less memory.
+  mysql-other:
+    image: mysql:8.4
+    command: >-
+      --skip-log-bin --innodb-flush-log-at-trx-commit=0 --innodb-flush-method=nosync
+      --innodb-doublewrite=OFF --innodb-buffer-pool-size=32M --performance-schema=OFF --mysqlx=OFF
+      --require-secure-transport=ON
+    environment:
+      MYSQL_ROOT_PASSWORD: playground
+    ports:
+      - '127.0.0.1:3308:3306'
+    volumes:
+      - mysql-other:/var/lib/mysql
+    healthcheck:
+      # Over TCP, because the temporary server that sets the image up only listens on a socket
+      test: mysqladmin ping --host=127.0.0.1 --password=playground --silent
+      interval: 1s
+      timeout: 5s
+      retries: 90
+
   # Only for the tests
   postgres:
     image: postgres:17-alpine
@@ -51,5 +72,6 @@ services:
 
 volumes:
   mysql:
+  mysql-other:
   postgres:
   s3:

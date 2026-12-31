@@ -1,0 +1,101 @@
+---
+title: Databases
+description: Give a tenant a database on a server of their own, change its password, or move a tenant to another server.
+---
+
+By default, the plugin creates a database for each new tenant on the server from `provisioning.connection`, with a user that can only open that one. You don't have to do anything for that.
+
+A tenant can also have a database somewhere else, such as a customer whose content must not be on the same server as everyone else's.
+
+## On a server of their own
+
+Create an empty database and a user for it on that server, and send them as `connection` when you [create the tenant](../creating-tenants/#from-a-script):
+
+```json
+{
+  "id": "acme",
+  "hostname": "cms.acme.com",
+  "connection": {
+    "host": "db.acme.com",
+    "port": 3306,
+    "database": "acme",
+    "user": "acme",
+    "password": "...",
+    "ssl": true
+  }
+}
+```
+
+It has to be the same kind of database as yours, so MySQL if you use MySQL. What you leave out comes from `config/database`, except that another server always needs its own `password`.
+
+If their server is down, only that tenant stops working.
+
+### What is still shared
+
+- **Strapi itself.** Their content goes through the same process as everyone else's. You can give them [one of their own](../running-it/#busy-tenants), with the same code.
+- **The control database.** It has their hostnames, and how to connect to their database, encrypted. It has none of their content.
+- **The disk**, if you use Strapi's default storage. Give them [a bucket of their own](../files/#in-s3-or-with-another-provider) if their files have to be separate too.
+
+### SSL
+
+A tenant without `ssl` uses what is in your `config/database`. Set it for the tenant if their server needs something else:
+
+| `ssl`                             | When                                                                                                              |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `true`                            | The server has a certificate that browsers would trust too.                                                       |
+| `{ "ca": "..." }`                 | The server has a certificate from someone else, such as your hosting company. Send the text of their `.pem` file. |
+| `{ "cert": "...", "key": "..." }` | The server wants to see a certificate from Strapi. You can combine this with `ca`.                                |
+| `false`                           | The server doesn't use SSL. Only do this in a network that you trust.                                             |
+
+With `ca` and MySQL, add `"verifyIdentity": true` if the certificate has the server's name in it. Postgres always checks the name. `"rejectUnauthorized": false` turns every check off, so that anyone in between can pretend to be the server.
+
+## Change a password
+
+Send only what is different to `PUT /api/strapi-tenanted/tenants/:id`:
+
+```bash
+curl -X PUT https://root.example.com/api/strapi-tenanted/tenants/acme \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "connection": { "password": "..." } }'
+```
+
+The plugin tries it first. If it doesn't work, you get an error and nothing changes. `null` goes back to the setting in `config/database`.
+
+The tenant keeps running. If you have several servers, the others can take up to ten seconds to notice. So that nothing fails in the meantime, let the old password work a little longer:
+
+- **MySQL**: `ALTER USER 'tenant-acme' IDENTIFIED BY '...' RETAIN CURRENT PASSWORD`, and afterwards `ALTER USER 'tenant-acme' DISCARD OLD PASSWORD`.
+- **Postgres** only has one password for each user. Change it at a quiet moment, or make a second user with the same rights and send that `user` as well.
+
+You can change the address of a server in the same way. If the plugin sees that it's still the same database, nothing else is needed.
+
+## Move to another server
+
+This works for any tenant, also if the plugin created their database. Their site is offline while you copy it.
+
+1. Create an empty database and a user for it on the new server.
+2. [Pause](../pausing-and-deleting/) the tenant. If you have several servers, wait ten seconds, so that all of them have noticed.
+3. Copy everything. Without a prefix of your own, the database is called `tenant-` and the tenant's ID:
+
+   ```bash
+   # MySQL
+   mysqldump --single-transaction --no-tablespaces -h db.example.com -u root -p tenant-acme > acme.sql
+   mysql -h db.acme.com -u acme -p acme < acme.sql
+
+   # Postgres
+   pg_dump --no-owner --no-privileges -h db.example.com -U postgres tenant-acme > acme.sql
+   psql -h db.acme.com -U acme acme < acme.sql
+   ```
+
+4. Send the whole `connection`, like for a new tenant, to `PUT /api/strapi-tenanted/tenants/acme`.
+5. Resume the tenant, and look at their site.
+
+The plugin only accepts a database with this tenant's own content, so a typing mistake can't leave them with an empty site, or with someone else's. It refuses to move a tenant that isn't paused, because what is saved after the copy would be lost.
+
+**The old database stays where it is**, and the plugin doesn't remove it any more, not even when you delete the tenant. Until something new is saved, you can go back in the same way. Remove it and its user yourself when everything works.
+
+<Note>
+
+The plugin recognizes a tenant's content by a small table in their database, called `strapi_tenanted_owner`. Leave it in when you copy one. If it's missing, run `npx strapi-tenanted migrate acme` and make the copy again.
+
+</Note>

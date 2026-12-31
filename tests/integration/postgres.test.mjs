@@ -134,6 +134,47 @@ describe('Tenants in Postgres', () => {
     assert.notEqual(await identify('second'), await identify('third'));
   });
 
+  it('can get a new password, and move to a copy of their database', async () => {
+    const id = 'hooli';
+    const put = (connection) =>
+      app.requestControl(`/api/strapi-tenanted/tenants/${id}`, {
+        method: 'PUT',
+        token: app.apiToken,
+        body: { connection },
+      });
+    const old = app.databaseOf(id);
+    const copy = app.databaseOf('copy');
+
+    // The one that the plugin knows doesn't work any more from here on
+    await queryPostgres(`ALTER ROLE "${old}" PASSWORD 'new-password'`);
+    const changed = await put({ password: 'new-password' });
+    assert.equal(changed.status, 200, JSON.stringify(changed.json));
+    assert.equal((await app.request(id, '/api/courses')).status, 200);
+
+    await queryPostgres(`CREATE DATABASE "${copy}" OWNER "${old}"`);
+    assert.equal((await put({ database: copy })).status, 409);
+    await app.change(id, 'pause');
+    const empty = await put({ database: copy });
+    assert.match(empty.json.error.message, /doesn't have the content of "hooli"/);
+
+    await queryPostgres(`DROP DATABASE "${copy}"`);
+    // Postgres only makes a copy when nobody is connected
+    await queryPostgres(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${old}'`
+    );
+    await queryPostgres(`CREATE DATABASE "${copy}" OWNER "${old}" TEMPLATE "${old}"`);
+    const moved = await put({ database: copy });
+    assert.equal(moved.status, 200, JSON.stringify(moved.json));
+    assert.equal((await app.change(id, 'resume')).json.data.status, 'ready');
+
+    await app.tenancy.run(id, () =>
+      app.strapi.documents(COURSE).create({ data: { title: 'moved' }, status: 'published' })
+    );
+    const sql = 'SELECT DISTINCT title FROM courses ORDER BY title';
+    assert.deepEqual(await query('copy', sql), [{ title: id }, { title: 'moved' }]);
+    assert.deepEqual(await query(id, sql), [{ title: id }]);
+  });
+
   it('do not take over a database or a user that was left behind, and can try again', async () => {
     const name = `"${app.databaseOf('left')}"`;
     await queryPostgres(`CREATE DATABASE ${name}`);

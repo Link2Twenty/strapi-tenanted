@@ -11,6 +11,7 @@ import { isDuplicate } from '../utils/is-duplicate';
 import { untilAborted } from '../utils/until-aborted';
 import {
   describeDatabase,
+  isSameServer,
   normalizeHostname,
   validateNewTenant,
   validateTenantChanges,
@@ -27,6 +28,8 @@ type PendingAdmin = Omit<NewAdmin, 'password'> &
 
 type TenantRow = {
   tenantId: string;
+  /** The tenant's uid */
+  documentId: string;
   state: Tenant['state'];
   error: string | null;
   /** Where to go back to when a deleted tenant is restored */
@@ -77,6 +80,11 @@ const ABANDONED_AFTER_MS = 15 * 60_000;
 const HEARTBEAT_MS = 60_000;
 // For what a caller can be told straight away. It is checked again later.
 const EARLY_CHECK_MS = 5_000;
+// For a database that a tenant gets instead of its own one. Nothing changes if this takes longer.
+const CONNECTION_CHECK_MS = 15_000;
+
+// Nothing is saved in the tenant's database while it is in one of these
+const MOVABLE_STATES: Tenant['state'][] = ['paused', 'failed'];
 
 const STATE_DESCRIPTIONS: Record<Tenant['state'], string> = {
   provisioning: 'is still being set up',
@@ -176,8 +184,22 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
     }
   };
 
-  /** Throws if the control database or another tenant uses the same database */
-  const assertSeparateDatabase = async (id: string, connection: Record<string, unknown>) => {
+  /** Asks which database a connection opens. Gives up if it can't be reached, or `signal` says so */
+  const tryIdentify = (connection: Record<string, unknown>, signal?: AbortSignal) => {
+    const identity = databases.identify(connection);
+    return (signal ? untilAborted(signal, identity) : identity).catch(() => undefined);
+  };
+
+  /**
+   * Throws if the control database or another tenant uses the same database.
+   *
+   * @param signal - when to stop waiting for the other databases
+   */
+  const assertSeparateDatabase = async (
+    id: string,
+    connection: Record<string, unknown>,
+    signal?: AbortSignal
+  ) => {
     const refuse = () => {
       throw new RequestError(409, 'Something else already uses that database');
     };
@@ -201,9 +223,74 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
     const identity = await databases.identify(connection);
     const identities = await Promise.all(
       // One that can't be reached now was only compared by its address
-      others.map((other) => databases.identify(other).catch(() => undefined))
+      others.map((other) => tryIdentify(other, signal))
     );
     if (identities.includes(identity)) refuse();
+  };
+
+  /**
+   * Throws if a connection goes to another server with a password that is not meant for it. Otherwise
+   * someone could send the address of a server of their own, and get the password there.
+   *
+   * @param known - whose password it uses, if `sent` is missing
+   */
+  const assertOwnPassword = (
+    connection: Record<string, unknown>,
+    known: Record<string, unknown>,
+    sent: unknown
+  ) => {
+    const complete = tenancy.completeConnection;
+    if (typeof sent !== 'string' && !isSameServer(complete(connection), complete(known))) {
+      throw new RequestError(400, 'Send "connection.password" too, because this is another server');
+    }
+  };
+
+  /**
+   * Puts changes on top of a tenant's connection, and checks that the result still opens the tenant's
+   * own content. That is either the database that they have now, or a copy of it.
+   */
+  const changeConnection = async (row: TenantRow, changes: Record<string, unknown>) => {
+    const { tenantId: id, documentId: uid, state, isUnused } = row;
+    const complete = tenancy.completeConnection;
+    const current = row.connection
+      ? decryptJson<Record<string, unknown>>(strapi, row.connection)
+      : undefined;
+    const connection = Object.fromEntries(
+      Object.entries({ ...current, ...changes }).filter(([, value]) => value !== null)
+    );
+    // Without one of its own, it uses the shared password
+    assertOwnPassword(connection, {}, connection.password);
+    if (current) assertOwnPassword(connection, current, changes.password);
+
+    const [identity, currentIdentity] = await Promise.all([
+      databases.identify(connection).catch((error: Error) => {
+        throw new RequestError(400, error.message);
+      }),
+      current && tryIdentify(current, AbortSignal.timeout(EARLY_CHECK_MS)),
+    ]);
+    // The current one often can't be opened, because its password has just changed on the server
+    const isSameDatabase = currentIdentity
+      ? currentIdentity === identity
+      : current && describeDatabase(complete(current)) === describeDatabase(complete(connection));
+    if (isSameDatabase) return { connection, isMove: false };
+
+    // There is nothing to lose or to mix up yet for a tenant that has never worked
+    if (!isUnused) {
+      if (state === 'ready') {
+        throw new RequestError(
+          409,
+          `That is another database. Pause "${id}" first, and then copy its database, so that nothing is saved in the old one in the meantime`
+        );
+      }
+      if ((await databases.findOwner(connection)) !== uid) {
+        throw new RequestError(
+          409,
+          `That database doesn't have the content of "${id}". Copy all tables of its current one first`
+        );
+      }
+    }
+    await assertSeparateDatabase(id, connection, AbortSignal.timeout(EARLY_CHECK_MS));
+    return { connection, isMove: true };
   };
 
   /**
@@ -430,6 +517,7 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
         }
         await assertFree(listNames(names), id);
         if (connection) {
+          assertOwnPassword(connection, {}, connection.password);
           await untilAborted(
             AbortSignal.timeout(EARLY_CHECK_MS),
             assertSeparateDatabase(id, connection)
@@ -474,12 +562,17 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
       }),
 
     /**
-     * Changes a tenant's hostnames and settings. What is not sent stays as it is.
+     * Changes a tenant's hostnames, settings and connection. What is not sent stays as it is. The plugin
+     * doesn't copy a database: another one has to have the tenant's content already.
      * @throws {RequestError} if the input is not valid or something is already taken
      */
     update: (id: string, input: unknown): Promise<TenantDetails> =>
       tenancy.runInControlDatabase(async () => {
-        const { config: sentConfig, ...changes } = validateTenantChanges(input);
+        const {
+          config: sentConfig,
+          connection: sentConnection,
+          ...changes
+        } = validateTenantChanges(input);
         const { hostname, associatedHostnames } = await provisioner.find(id);
         const names = { hostname, associatedHostnames, ...changes };
         await assertFree(listNames(names), id);
@@ -490,18 +583,44 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
         const config = sentConfig && {
           config: writeConfig(overrides.change(id, readConfig(row), sentConfig)),
         };
+        const changed =
+          sentConnection &&
+          (await untilAborted(
+            AbortSignal.timeout(CONNECTION_CHECK_MS),
+            changeConnection(row, sentConnection)
+          ).catch((checkError: Error) => {
+            if (checkError.name !== 'TimeoutError') throw checkError;
+            const seconds = CONNECTION_CHECK_MS / 1000;
+            throw new RequestError(400, `The database did not answer in ${seconds} seconds`);
+          }));
+        const isMove = changed?.isMove === true;
+        const connection = changed && {
+          connection: encryptJson(strapi, changed.connection),
+          // The plugin didn't create the new one, so it must not remove it either
+          ...(isMove && { hasDatabase: false }),
+        };
+
         await saveUnlessTaken('One of the hostnames is already used', async () => {
-          const from: Tenant['state'][] = ['ready', 'paused', 'failed'];
-          await provisioner.change(id, 'change', from, { error, ...config });
+          const from: Tenant['state'][] =
+            isMove && !row.isUnused ? MOVABLE_STATES : ['ready', ...MOVABLE_STATES];
+          await provisioner.change(id, 'change', from, { error, ...config, ...connection });
           await strapi.db.query(HOSTNAME).deleteMany({ where: { tenantId: id } });
           await addHostnames(id, names);
         });
         await registry.refresh();
 
+        if (isMove && row.hasDatabase) {
+          const { database } = decryptJson<{ database?: string }>(strapi, row.connection!);
+          strapi.log.info(
+            `[strapi-tenanted] "${id}" has another database now. The old one, "${database}", is still there, and the plugin won't remove it any more`
+          );
+        }
+
         const tenant = await provisioner.find(id);
         // Migrates it again while it keeps running, because that also runs the app's bootstrap. There,
         // the app can update settings that depend on the hostnames or the config.
-        if (tenant.status !== 'failed') provisioner.start(id);
+        const isForApp = sentConfig || Object.keys(changes).length > 0;
+        if (isForApp && tenant.status !== 'failed') provisioner.start(id);
         return tenant;
       }),
 

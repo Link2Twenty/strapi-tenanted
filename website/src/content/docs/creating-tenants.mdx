@@ -38,15 +38,15 @@ Only let people and scripts create and change tenants if you would trust them wi
 
 ## Fields
 
-| Field                 | Required | What it is                                                                                                                 |
-| --------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `id`                  | Yes      | Up to 24 lowercase letters, numbers and hyphens. It names the database and the folder for files, so it can't be changed.   |
-| `hostname`            | Yes      | [Where their Strapi is](../hostnames/), without the protocol or port.                                                      |
-| `associatedHostnames` | No       | [Others that belong to the tenant](../hostnames/), only for looking them up.                                               |
-| `admin`               | No       | Their [first admin user](#the-first-admin-user).                                                                           |
-| `config`              | No       | [Settings of their own](../tenant-settings/).                                                                              |
-| `connection`          | No       | A database that they already have: `database`, `user`, `password`, and `host` and `port` if they are different from yours. |
-| `storage`             | No       | Settings for [where their files go](../files/#in-s3-or-with-another-provider), such as the name of a bucket.               |
+| Field                 | Required | What it is                                                                                                                                     |
+| --------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | Yes      | Up to 24 lowercase letters, numbers and hyphens. It names the database and the folder for files, so it can't be changed.                       |
+| `hostname`            | Yes      | [Where their Strapi is](../hostnames/), without the protocol or port.                                                                          |
+| `associatedHostnames` | No       | [Others that belong to the tenant](../hostnames/), only for looking them up.                                                                   |
+| `admin`               | No       | Their [first admin user](#the-first-admin-user).                                                                                               |
+| `config`              | No       | [Settings of their own](../tenant-settings/).                                                                                                  |
+| `connection`          | No       | A database that they already have, or one [on a server of their own](../databases/): `host`, `port`, `database`, `user`, `password` and `ssl`. |
+| `storage`             | No       | Settings for [where their files go](../files/#in-s3-or-with-another-provider), such as the name of a bucket.                                   |
 
 If you leave out `connection`, the plugin creates a database, and a user that can only open that one. The last three fields can hold passwords, so they are stored encrypted and never sent back.
 

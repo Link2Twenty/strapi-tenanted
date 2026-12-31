@@ -371,28 +371,28 @@ The answer comes straight away, with the status `202`:
 
 Setting a tenant up takes a few seconds. Ask for the tenant until its `status` is `ready` or `failed`.
 
-| Request                                         | What it does                                                                          |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `GET /api/strapi-tenanted/tenants`              | Lists the tenants                                                                     |
-| `GET /api/strapi-tenanted/tenants/:id`          | Shows one tenant, with its `status` and `error`                                       |
-| `POST /api/strapi-tenanted/tenants`             | Creates a tenant                                                                      |
-| `PUT /api/strapi-tenanted/tenants/:id`          | Changes `hostname`, `associatedHostnames` or `config`. A list replaces the whole list |
-| `POST /api/strapi-tenanted/tenants/:id/retry`   | Continues with a tenant that failed or was interrupted                                |
-| `POST /api/strapi-tenanted/tenants/:id/pause`   | [Pauses](#pausing-and-deleting-tenants) a tenant                                      |
-| `POST /api/strapi-tenanted/tenants/:id/resume`  | Starts a paused tenant again                                                          |
-| `DELETE /api/strapi-tenanted/tenants/:id`       | Deletes a tenant, but keeps everything for 30 days                                    |
-| `POST /api/strapi-tenanted/tenants/:id/restore` | Brings a deleted tenant back                                                          |
-| `GET /api/strapi-tenanted/health`               | Says [which tenants have a problem](#finding-problems)                                |
+| Request                                         | What it does                                                                                                                       |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/strapi-tenanted/tenants`              | Lists the tenants                                                                                                                  |
+| `GET /api/strapi-tenanted/tenants/:id`          | Shows one tenant, with its `status` and `error`                                                                                    |
+| `POST /api/strapi-tenanted/tenants`             | Creates a tenant                                                                                                                   |
+| `PUT /api/strapi-tenanted/tenants/:id`          | Changes `hostname`, `associatedHostnames`, `config` or [`connection`](#databases-on-other-servers). A list replaces the whole list |
+| `POST /api/strapi-tenanted/tenants/:id/retry`   | Continues with a tenant that failed or was interrupted                                                                             |
+| `POST /api/strapi-tenanted/tenants/:id/pause`   | [Pauses](#pausing-and-deleting-tenants) a tenant                                                                                   |
+| `POST /api/strapi-tenanted/tenants/:id/resume`  | Starts a paused tenant again                                                                                                       |
+| `DELETE /api/strapi-tenanted/tenants/:id`       | Deletes a tenant, but keeps everything for 30 days                                                                                 |
+| `POST /api/strapi-tenanted/tenants/:id/restore` | Brings a deleted tenant back                                                                                                       |
+| `GET /api/strapi-tenanted/health`               | Says [which tenants have a problem](#finding-problems)                                                                             |
 
-| Field                 | Required | Notes                                                                                                                                                      |
-| --------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                  | Yes      | Up to 24 lowercase letters, numbers and hyphens. It can't be changed, because the database, files and token secrets depend on it.                          |
-| `hostname`            | Yes      | [Where their Strapi is](#hostnames). Without the protocol or port                                                                                          |
-| `associatedHostnames` | No       | [Others that belong to the tenant](#hostnames), only for looking them up                                                                                   |
-| `admin`               | No       | The [first admin user](#the-first-admin-user)                                                                                                              |
-| `connection`          | No       | An existing database, for a customer who already has one: `database`, `user`, `password`, and `host` and `port` if different.                              |
-| `storage`             | No       | Settings for this tenant's files, which are passed on to [`uploads.providerOptions`](#in-s3-or-with-any-other-upload-provider). They are stored encrypted. |
-| `config`              | No       | [Settings of their own](#settings-of-their-own). They are stored encrypted, and never sent back                                                            |
+| Field                 | Required | Notes                                                                                                                                                                             |
+| --------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | Yes      | Up to 24 lowercase letters, numbers and hyphens. It can't be changed, because the database, files and token secrets depend on it.                                                 |
+| `hostname`            | Yes      | [Where their Strapi is](#hostnames). Without the protocol or port                                                                                                                 |
+| `associatedHostnames` | No       | [Others that belong to the tenant](#hostnames), only for looking them up                                                                                                          |
+| `admin`               | No       | The [first admin user](#the-first-admin-user)                                                                                                                                     |
+| `connection`          | No       | An existing database, for a customer who already has one or needs [a server of their own](#databases-on-other-servers): `host`, `port`, `database`, `user`, `password` and `ssl`. |
+| `storage`             | No       | Settings for this tenant's files, which are passed on to [`uploads.providerOptions`](#in-s3-or-with-any-other-upload-provider). They are stored encrypted.                        |
+| `config`              | No       | [Settings of their own](#settings-of-their-own). They are stored encrypted, and never sent back                                                                                   |
 
 A request that isn't valid gets a `400`. An id, hostname or database that is taken gets a `409`, and so does a change that isn't possible, such as resuming a tenant that isn't paused.
 
@@ -449,6 +449,30 @@ Create the tenant with what the customer already has, and most people won't noti
 
 If the customer already has the same `JWT_SECRET` as your shared config or as another tenant, leave it out. The API refuses it, because a visitor's token would work at both.
 
+## Databases on other servers
+
+A tenant can have a database on a server of their own. Create an empty one with a user there, and send it as `connection` with the new tenant:
+
+```json
+{
+  "connection": {
+    "host": "db.acme.com",
+    "port": 3306,
+    "database": "acme",
+    "user": "acme",
+    "password": "...",
+    "ssl": true
+  }
+}
+```
+
+It has to be the same kind of database as in `config/database`, which is also where everything comes from that you leave out. Another server always needs its own `password`. `ssl` can be `true`, `false`, or an object with `ca`, `cert`, `key`, `verifyIdentity` and `rejectUnauthorized`.
+
+Strapi itself and the control database are still shared. The control database has the encrypted connection, but none of the tenant's content. For files, send `storage`.
+
+- **To change a password**, send only that to `PUT /api/strapi-tenanted/tenants/:id`, such as `{ "connection": { "password": "..." } }`. The plugin tries it first, and changes nothing if it doesn't work. The tenant keeps running. Other servers can take up to ten seconds to notice, so let the old password work a little longer if you can.
+- **To move a tenant**, pause them, copy the whole database with `mysqldump` or `pg_dump`, send the new `connection`, and resume them. The plugin only accepts a copy of that tenant's own database, which it recognizes by the `strapi_tenanted_owner` table. **It leaves the old database where it is**, so remove that yourself.
+
 ## Pausing and deleting tenants
 
 |                           | Paused            | Deleted                                      |
@@ -463,7 +487,7 @@ Nobody is signed out by either one, so everything continues where it stopped. A 
 
 Every server looks for tenants whose time is up once an hour. It then removes what the plugin created: the database, its user, the files, and the tenant's place in the list. **This can't be undone.** If something can't be removed, the tenant's `error` says why, and the plugin tries again after an hour.
 
-- **What a customer brought isn't removed.** That goes for a database that was sent as `connection`. For files with another upload provider, [`uploads.tearDown`](#in-s3-or-with-any-other-upload-provider) decides.
+- **What a customer brought isn't removed.** That goes for a database that was sent as `connection`, and for the old one of a tenant that you moved. For files with another upload provider, [`uploads.tearDown`](#in-s3-or-with-any-other-upload-provider) decides.
 - **A tenant that has never worked** is removed straight away, because there is nothing to keep. Its `isUnused` is `true`. That lets you correct a mistake and use the id again.
 - **With several servers**, the others can take up to ten seconds to notice that a tenant was paused or deleted.
 - **Backups are up to you.** Removing a tenant doesn't change the ones you already have.
@@ -480,7 +504,7 @@ They stay signed in to a tenant for `rootSessionHours`, and then have to open it
 
 If a tenant requires MFA for every admin, such as with strapi-identity, that includes the root user. They can't open that tenant then.
 
-To let someone manage tenants without being a super admin, give their role on the control hostname any of the plugin's permissions: **See tenants**, **Create tenants**, **Change hostnames and settings**, **Sign in to tenants**, **Pause and resume tenants** and **Delete and restore tenants**. A tenant's own admins can't do any of this, whatever permissions they have.
+To let someone manage tenants without being a super admin, give their role on the control hostname any of the plugin's permissions: **See tenants**, **Create tenants**, **Change hostnames, settings and connections**, **Sign in to tenants**, **Pause and resume tenants** and **Delete and restore tenants**. A tenant's own admins can't do any of this, whatever permissions they have.
 
 ## With an AI assistant
 
@@ -489,17 +513,17 @@ Strapi has an [MCP server](https://docs.strapi.io/cms/features/strapi-mcp-server
 - **On a tenant's hostname**, with a token from the tenant's own admin panel, it works with their content and files, and nobody else's.
 - **On a control hostname**, with a token of the root user, it can also manage tenants:
 
-| Tool                       | Permission                    | What it does                                                          |
-| -------------------------- | ----------------------------- | --------------------------------------------------------------------- |
-| `tenants_list`             | See tenants                   | Lists tenants, with a status filter and a search on ids and hostnames |
-| `tenants_get`              | See tenants                   | Shows one tenant, and why setting it up failed                        |
-| `tenants_check_health`     | See tenants                   | Finds the tenants that don't work                                     |
-| `tenants_create`           | Create tenants                | Creates a tenant, without a first admin user                          |
-| `tenants_retry`            | Create tenants                | Continues with a tenant that failed                                   |
-| `tenants_update_hostnames` | Change hostnames and settings | Changes the tenant's `hostname`, `associatedHostnames` or both        |
-| `tenants_pause`            | Pause and resume tenants      | Takes a tenant offline                                                |
-| `tenants_resume`           | Pause and resume tenants      | Starts a paused tenant again                                          |
-| `tenants_restore`          | Delete and restore tenants    | Brings a deleted tenant back                                          |
+| Tool                       | Permission                                 | What it does                                                          |
+| -------------------------- | ------------------------------------------ | --------------------------------------------------------------------- |
+| `tenants_list`             | See tenants                                | Lists tenants, with a status filter and a search on ids and hostnames |
+| `tenants_get`              | See tenants                                | Shows one tenant, and why setting it up failed                        |
+| `tenants_check_health`     | See tenants                                | Finds the tenants that don't work                                     |
+| `tenants_create`           | Create tenants                             | Creates a tenant, without a first admin user                          |
+| `tenants_retry`            | Create tenants                             | Continues with a tenant that failed                                   |
+| `tenants_update_hostnames` | Change hostnames, settings and connections | Changes the tenant's `hostname`, `associatedHostnames` or both        |
+| `tenants_pause`            | Pause and resume tenants                   | Takes a tenant offline                                                |
+| `tenants_resume`           | Pause and resume tenants                   | Starts a paused tenant again                                          |
+| `tenants_restore`          | Delete and restore tenants                 | Brings a deleted tenant back                                          |
 
 An assistant only sees the tools that its token has the permission for, so a token with just **See tenants** can't change anything. To connect Claude Code, for example:
 
@@ -701,4 +725,4 @@ If you change how a screen looks, run `npm run website:screenshots` to take the 
 
 ### Your own MySQL server
 
-To use your own MySQL server, set `MYSQL_HOST`, `MYSQL_PORT` and `MYSQL_ROOT_PASSWORD`. The integration and browser tests create databases and users on it, and delete them again. Their names start with `e2e-`, or with `t` and six random characters.
+To use your own MySQL server, set `MYSQL_HOST`, `MYSQL_PORT` and `MYSQL_ROOT_PASSWORD`. The tests for a tenant with a server of their own still start one in Docker. The integration and browser tests create databases and users on it, and delete them again. Their names start with `e2e-`, or with `t` and six random characters.

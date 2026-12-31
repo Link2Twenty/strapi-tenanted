@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { createConnectionLimiter } from '../utils/connection-limiter';
 import { decryptJson } from '../utils/encryption';
@@ -31,6 +32,16 @@ type Scope = {
 
 const SCHEMA_TABLE = 'strapi_database_schema';
 const FULL_WARNING_EVERY_MS = 60_000;
+const CHECK_IDLE_EVERY_MS = 1_000;
+
+/** A tenant's database, as this process has it open */
+type Opened = {
+  database: Database;
+  /** What it was opened with, the way the registry has it */
+  connection: string;
+  /** Whether its tables were right for this version of the app */
+  isMigrated: boolean;
+};
 
 const isOpen = (scope: Scope): boolean =>
   !scope.isOver || (scope.outer !== undefined && isOpen(scope.outer));
@@ -54,8 +65,9 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
 
   const storage = new AsyncLocalStorage<Scope>();
   // By uid, because a new tenant can get the id of one that was removed
-  const databases = new Map<string, Database>();
-  const migratedTenants = new Set<string>();
+  const databases = new Map<string, Opened>();
+  // Ones that a tenant doesn't use any more, but that are still busy with what was asked before
+  const replaced = new Set<Database>();
   const controlConnection = strapi.db.connection;
   // A copy, because the plugin makes strapi.db.config give the current tenant's settings
   const controlConfig = { ...strapi.db.config.connection };
@@ -143,14 +155,49 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
     return database;
   };
 
-  const getDatabase = (tenant: Tenant): Database => {
-    let database = databases.get(tenant.uid);
-    if (!database) {
-      if (!tenant.connection) throw new TenantNotReadyError(tenant.id, 'it has no database yet');
-      database = openDatabase(decryptJson(strapi, tenant.connection));
-      databases.set(tenant.uid, database);
+  /** Closes a database when nothing uses it any more */
+  const closeWhenIdle = async (database: Database): Promise<void> => {
+    replaced.add(database);
+    const { pool } = database.connection.client;
+    do {
+      // At least once, because a query can be ready to run without having a connection yet
+      await sleep(CHECK_IDLE_EVERY_MS, undefined, { ref: false });
+    } while (!isClosing && pool.numUsed() + pool.numPendingAcquires() > 0);
+    // `close` does it then
+    if (isClosing) return;
+    await database.destroy();
+    replaced.delete(database);
+  };
+
+  /** The tenant's connection as it is now. The running code can have an older version of the tenant */
+  const getLatestConnection = (tenant: Tenant): string | null => {
+    const latest = registry.get(tenant.id);
+    return (latest?.uid === tenant.uid ? latest : tenant).connection;
+  };
+
+  /** The tenant's database, if it is open and the tenant didn't get another connection since */
+  const findOpened = (tenant: Tenant): Opened | undefined => {
+    const opened = databases.get(tenant.uid);
+    return opened?.connection === getLatestConnection(tenant) ? opened : undefined;
+  };
+
+  const getOpened = (tenant: Tenant): Opened => {
+    const opened = findOpened(tenant);
+    if (opened) return opened;
+
+    const connection = getLatestConnection(tenant);
+    if (!connection) throw new TenantNotReadyError(tenant.id, 'it has no database yet');
+    const next = {
+      database: openDatabase(decryptJson(strapi, connection)),
+      connection,
+      isMigrated: false,
+    };
+    const previous = databases.get(tenant.uid);
+    databases.set(tenant.uid, next);
+    if (previous) {
+      runDetached(() => closeWhenIdle(previous.database)).catch((error) => strapi.log.error(error));
     }
-    return database;
+    return next;
   };
 
   const assertOpen = () => {
@@ -164,7 +211,7 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
     assertOpen();
     if (scope?.tenant) {
       if (isClosing) throw new Error('Strapi is stopping, so its databases are closed');
-      return getDatabase(scope.tenant);
+      return getOpened(scope.tenant).database;
     }
     if (!scope && strapi.isLoaded) throw new TenantRequiredError();
     return undefined;
@@ -366,9 +413,11 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
      * version of the app
      */
     async checkDatabase(tenant: Tenant): Promise<void> {
+      let opened: Opened;
       let row: { hash?: string } | undefined;
       try {
-        row = await getDatabase(tenant)
+        opened = getOpened(tenant);
+        row = await opened.database
           .getConnection(SCHEMA_TABLE)
           .select('hash')
           .orderBy('time', 'desc')
@@ -385,12 +434,12 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
           'its tables do not match this version of the app. Run "strapi-tenanted migrate"'
         );
       }
-      migratedTenants.add(tenant.uid);
+      opened.isMigrated = true;
     },
 
     /** The same, but it only looks until it has been right once, so it is fast enough for each request */
     async assertMigrated(tenant: Tenant): Promise<void> {
-      if (!migratedTenants.has(tenant.uid)) await tenancy.checkDatabase(tenant);
+      if (!findOpened(tenant)?.isMigrated) await tenancy.checkDatabase(tenant);
     },
 
     /** Used by strapi.db for every query */
@@ -405,16 +454,18 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
 
     /** Closes one tenant's connections */
     async disconnect(tenant: Tenant): Promise<void> {
-      const database = databases.get(tenant.uid);
+      const opened = databases.get(tenant.uid);
       databases.delete(tenant.uid);
-      await database?.destroy();
+      await opened?.database.destroy();
     },
 
     /** Closes every tenant's connections, and gives strapi.db its own one back */
     async close(): Promise<void> {
       isClosing = true;
-      await Promise.all([...databases.values()].map((database) => database.destroy()));
+      const all = [...[...databases.values()].map(({ database }) => database), ...replaced];
+      await Promise.all(all.map((database) => database.destroy()));
       databases.clear();
+      replaced.clear();
       strapi.db.connection = controlConnection;
     },
   };

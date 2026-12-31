@@ -51,7 +51,7 @@ It doesn't help if a plugin remembers things outside its services, such as `stra
 ## Things you can't change later
 
 - **The ID** of a tenant.
-- **The database and storage** that you sent when you created a tenant. If their password changes, the plugin has no way to take the new one yet.
+- **The storage** that you sent when you created a tenant. If its password changes, the plugin has no way to take the new one yet. For a database, [it does](../databases/#change-a-password).
 - **A deleted tenant's hostname** stays reserved for 30 days, unless the tenant never worked.
 
 ## After an update
@@ -70,6 +70,6 @@ The plugin replaces parts of Strapi that aren't meant to be replaced. Run its te
 
 ## Databases
 
-The plugin needs MySQL or Postgres. The user that creates databases for new tenants may also be able to change other users on that server, so don't share it with unrelated apps.
+The plugin needs MySQL or Postgres, and all tenants need the same one of the two, also if they have [a server of their own](../databases/). The user that creates databases for new tenants may also be able to change other users on that server, so don't share it with unrelated apps.
 
 With Postgres, `config/database` can also have a `connectionString`, such as from `DATABASE_URL`. A tenant's own settings replace the ones in it.
