@@ -728,6 +728,54 @@ describe('Creating tenants', () => {
     });
   });
 
+  describe('when the control database is down as a tenant is done', () => {
+    /** Makes the first attempts to record how it went fail, and counts all of them */
+    const failToRecord = (times: number) => {
+      const { finish } = app.provisioner;
+      const attempts: (string | undefined)[] = [];
+      app.provisioner.finish = async (id, data) => {
+        attempts.push(data.state);
+        if (attempts.length <= times) throw new Error('Connection lost');
+        return finish(id, data);
+      };
+      return attempts;
+    };
+
+    it('records that it failed when the database is back, so it can be tried again', async () => {
+      const { migrate } = app.provisioner;
+      app.provisioner.migrate = async () => {
+        throw new Error('Connection lost during the migration');
+      };
+      const attempts = failToRecord(2);
+      await create('acme');
+      const { status, error } = await waitUntilDone('acme');
+      assert.deepEqual([status, error], ['failed', 'Connection lost during the migration']);
+      assert.deepEqual(attempts, ['failed', 'failed', 'failed']);
+
+      app.provisioner.migrate = migrate;
+      await app.provisioner.retry('acme');
+      assert.equal((await waitUntilDone('acme')).status, 'ready');
+    });
+
+    it('does not call a tenant that works failed', async () => {
+      const attempts = failToRecord(1);
+      await create('acme');
+      assert.equal((await waitUntilDone('acme')).status, 'ready');
+      assert.deepEqual(attempts, ['ready', 'ready']);
+    });
+
+    it('does not keep the server from stopping', async () => {
+      const attempts = failToRecord(Infinity);
+      await create('acme');
+      while (attempts.length === 0) await setImmediate();
+      await app.provisioner.stop();
+
+      const { length } = attempts;
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      assert.equal(attempts.length, length);
+    });
+  });
+
   it('marks unfinished tenants as failed when the server stops, so they can be retried', async () => {
     const running: ((reason: Error) => void)[] = [];
     app.provisioner.migrate = () => new Promise((_resolve, reject) => running.push(reject));

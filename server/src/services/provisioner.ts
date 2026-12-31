@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { decryptJson, encryptJson } from '../utils/encryption';
 import { RequestError } from '../utils/errors';
@@ -78,6 +79,8 @@ const MAX_CONCURRENT_JOBS = 2;
 // that it still is, or that the tenant is waiting for its turn.
 const ABANDONED_AFTER_MS = 15 * 60_000;
 const HEARTBEAT_MS = 60_000;
+// How long to wait before trying again to record how setting a tenant up went
+const RECORD_AGAIN_MS = 1_000;
 // For what a caller can be told straight away. It is checked again later.
 const EARLY_CHECK_MS = 5_000;
 // For a database that a tenant gets instead of its own one. Nothing changes if this takes longer.
@@ -428,6 +431,29 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
   // It must not keep a command or a server from stopping
   heartbeat.unref();
 
+  /**
+   * Records how setting a tenant up went, however long that takes. The control database can be down, which
+   * is often why it failed. Without this, the tenant would seem to be busy until it counts as abandoned.
+   * @throws if it still can't be recorded when the server stops
+   */
+  const record = async (id: string, data: Partial<TenantRow>): Promise<void> => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await provisioner.finish(id, data);
+      } catch (error) {
+        if (stopping.signal.aborted) throw error;
+        if (attempt === 1) {
+          const { message } = error as Error;
+          strapi.log.error(
+            `[strapi-tenanted] Could not record that "${id}" is ${data.state}, so this keeps trying: ${message}`
+          );
+        }
+      }
+      // When the server stops, it tries one last time
+      await sleep(RECORD_AGAIN_MS, undefined, { signal: stopping.signal }).catch(() => {});
+    }
+  };
+
   const provisioner = {
     migrate,
     findRow,
@@ -681,14 +707,14 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
             step = next;
           })
         );
-        await provisioner.finish(id, { state: 'ready', isUnused: false, admin: null });
+        await record(id, { state: 'ready', isUnused: false, admin: null });
         strapi.log.info(`[strapi-tenanted] The tenant "${id}" is ready`);
       } catch (error) {
         const { message } = error as Error;
         strapi.log.error(`[strapi-tenanted] Could not set up the tenant "${id}": ${message}`);
-        await provisioner
-          .finish(id, { state: 'failed', error: message })
-          .catch((updateError) => strapi.log.error(updateError));
+        await record(id, { state: 'failed', error: message }).catch((recordError) =>
+          strapi.log.error(recordError)
+        );
       } finally {
         clearTimeout(timer);
       }
