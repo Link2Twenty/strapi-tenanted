@@ -47,7 +47,7 @@ Strapi keeps some things in memory, or in one place for the whole app. Each file
 
 1. Create the database, and a user that can only open that one. For a database that the customer brought, check that nobody else uses it.
 2. Prepare the folder or bucket for files.
-3. Start a second Strapi process that is limited to this tenant with `STRAPI_TENANT`. Strapi creates the tables, roles and permissions when it starts, so this doesn't have to do that itself.
+3. Start a second Strapi process that is limited to this tenant with `STRAPI_TENANT`. Strapi creates the tables, roles and permissions when it starts, so this doesn't have to do that itself. A plugin that opens a port gets another one here, because the running server has the real one.
 4. Add the first admin user, and the one that the root user signs in as.
 
 Each finished step is saved, so trying again continues from there. While a server works on a tenant, it says so in the control database every minute. After 15 minutes without that, another server can take over.
