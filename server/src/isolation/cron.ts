@@ -12,6 +12,11 @@ type Job = {
   tenantsAtOnce?: number;
 };
 
+// Looks up Strapi's license, which each server keeps in memory for all tenants. Run for a tenant, it would
+// use what that tenant's database remembers. For a new one that is nothing, and if the license can't be
+// looked up at that moment either, Strapi turns the paid features off for everyone.
+const SERVER_JOBS = ['onlineUpdate'];
+
 /**
  * Jobs that are added at startup run for every tenant. A job added while working for a tenant, such as
  * one that publishes an entry later, belongs to that tenant only.
@@ -40,6 +45,9 @@ export const isolateCron = (strapi: Core.Strapi, tenancy: Tenancy) => {
   const scopeTask = (name: string, task: Task, tenantsAtOnce = 1): Task => {
     const tenant = tenancy.currentInScope();
     if (!tenant) {
+      if (SERVER_JOBS.includes(name)) {
+        return (context, date) => tenancy.runAsStrapi(() => task(context, date));
+      }
       const id = identify(name);
       return (context, date = new Date()) =>
         jobs.runForEachTenant(id, date, tenantsAtOnce, () => task(context, date));

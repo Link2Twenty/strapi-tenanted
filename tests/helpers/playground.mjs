@@ -10,6 +10,12 @@ import { promisify } from 'node:util';
 
 import { cleanMysql, prepareMysql, server, startMysql } from '../../scripts/lib/mysql.mjs';
 import { playground, strapiBin } from '../../scripts/lib/playground.mjs';
+import {
+  cleanPostgres,
+  preparePostgres,
+  server as postgresServer,
+  startPostgres,
+} from '../../scripts/lib/postgres.mjs';
 import { cleanS3, prepareS3, startS3 } from '../../scripts/lib/s3.mjs';
 
 export const PASSWORD = 'Password123!';
@@ -21,16 +27,21 @@ const cli = path.join(playground, 'node_modules/strapi-tenanted/bin/strapi-tenan
 export const hostOf = (tenant) => `${tenant}.example.test`;
 
 // Starts the playground on a random port with its own MySQL databases, and returns helpers for
-// testing it over HTTP. It has a root user and no tenants. Tests create those through the API.
-export const startPlayground = async ({ s3 = false, settings = {} } = {}) => {
-  startMysql();
+// testing it over HTTP. It has a root user and no tenants. Tests create those through the API. With
+// Postgres, they have to bring a database.
+export const startPlayground = async ({ s3 = false, postgres = false, settings = {} } = {}) => {
+  if (postgres) startPostgres();
+  else startMysql();
+  const databaseServer = postgres ? postgresServer : server;
+  const cleanDatabases = postgres ? cleanPostgres : cleanMysql;
 
   const prefix = `t${crypto.randomBytes(3).toString('hex')}-`;
   const env = {
     NODE_ENV: 'test',
     STRAPI_TELEMETRY_DISABLED: 'true',
-    DATABASE_HOST: server.host,
-    DATABASE_PORT: String(server.port),
+    DATABASE_CLIENT: postgres ? 'postgres' : 'mysql',
+    DATABASE_HOST: databaseServer.host,
+    DATABASE_PORT: String(databaseServer.port),
     DATABASE_PREFIX: prefix,
     DATABASE_NAME: `${prefix}root`,
     DATABASE_USERNAME: `${prefix}root`,
@@ -57,7 +68,7 @@ export const startPlayground = async ({ s3 = false, settings = {} } = {}) => {
     ...settings,
   };
   Object.assign(process.env, env);
-  await prepareMysql(env);
+  await (postgres ? preparePostgres(env) : prepareMysql(env));
   if (s3) {
     startS3();
     await prepareS3(env);
@@ -73,7 +84,7 @@ export const startPlayground = async ({ s3 = false, settings = {} } = {}) => {
     for (const child of servers) child.kill('SIGKILL');
     await strapi?.destroy();
     fs.rmSync(tenantsDirectory, { recursive: true, force: true });
-    await cleanMysql(env);
+    await cleanDatabases(env);
     if (s3) await cleanS3(env);
   };
 

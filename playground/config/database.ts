@@ -1,6 +1,7 @@
 export default ({ env }) => ({
   connection: {
-    client: 'mysql',
+    // The tests also use Postgres, for tenants who bring their own database
+    client: env('DATABASE_CLIENT', 'mysql'),
     connection: {
       host: env('DATABASE_HOST', '127.0.0.1'),
       port: env.int('DATABASE_PORT', 3307),

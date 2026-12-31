@@ -588,16 +588,16 @@ Then let your proxy send their `hostname` there. The process serves nobody else,
 
 - **Scheduled releases** are not picked up again after a restart, because Strapi only looks for them in the control database.
 - **A shared queue without `bind`** is only caught when the request that started it is over. A job for another tenant that runs before that still goes to the wrong database.
-- **Creating databases** only works with MySQL. With another database, send a `connection`. The plugin then only compares addresses to see whether a database is already used, while it asks MySQL which one it really is.
-- **strapi-identity and GraphQL** have been tried by hand, but there are no tests for them.
+- **Creating databases** only works with MySQL. With Postgres, create one for each tenant yourself and send its `connection`.
+- **strapi-identity** has been tried by hand, but there are no tests for it. Version 0.10.1 counts wrong passwords by user ID only, which is the same at every tenant. So someone at one tenant can lock an admin out of the MFA settings at another for 15 minutes.
 - **Strapi's experimental custom order** of entries, `unstableCustomOrder`, doesn't work with more than one tenant, because it keeps its settings in memory. Strapi refuses to start with it, except in [a process for one tenant](#running-it-for-many-tenants).
-- **Enterprise features and other plugins** have not been tested. Code that loses track of its tenant gets an error, such as when Strapi writes a failed login to the audit log after it has answered. A plugin that keeps data in memory could still mix tenants up.
+- **Enterprise features and other plugins** have not been tested. Code that loses track of its tenant gets an error. A plugin that keeps data in memory could still mix tenants up.
 
 The plugin replaces parts of Strapi that are not meant to be replaced, such as `strapi.db.connection`. Run the tests before every Strapi update.
 
 ## Development
 
-You need Node.js 22 or 24, and Docker for MySQL and the S3 server. From the root of this repository, run:
+You need Node.js 22 or 24, and Docker for MySQL, Postgres and the S3 server. From the root of this repository, run:
 
 ```bash
 npm install
@@ -629,7 +629,7 @@ Changes to the plugin rebuild it, migrate the tenants and restart Strapi. If you
 | `npm run test:integration` | Starts the playground with temporary databases, folders and buckets, and tests it over HTTP.           |
 | `npm run test:e2e`         | Tests the playground's admin panel in Chromium.                                                        |
 | `npm run playground:reset` | Deletes the playground's databases and files.                                                          |
-| `npm run mysql:stop`       | Stops MySQL and the S3 server.                                                                         |
+| `npm run mysql:stop`       | Stops MySQL, Postgres and the S3 server.                                                               |
 
 Stop `npm run dev` before running the integration or browser tests, because they use the same playground files.
 

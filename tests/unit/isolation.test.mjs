@@ -181,6 +181,21 @@ describe('Isolation', () => {
       assert.deepEqual(seen, ['acme', 'globex', 'acme', 'globex']);
     });
 
+    it('looks up the license once on each server, and not for a tenant', async () => {
+      const seen = [];
+      const task = async () => {
+        await app.strapi.db.query('admin::user').count();
+        seen.push(app.tenancy.current()?.id ?? 'control');
+      };
+      app.strapi.cron.add({ onlineUpdate: { task, options: '0 0 */12 * * *' } });
+
+      // Two servers have the same schedule
+      const date = new Date('2030-01-01T12:00:00.000Z');
+      await app.jobs.onlineUpdate.task({}, date);
+      await app.jobs.onlineUpdate.task({}, date);
+      assert.deepEqual(seen, ['control', 'control']);
+    });
+
     it('keeps jobs with the same name at different tenants apart', async () => {
       const seen = [];
       const add = (id) =>
