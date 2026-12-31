@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/Link2Twenty/strapi-tenanted/security/advisories/new
+    about: Please report these privately, such as a way for one tenant to see another's content.
+  - name: What to know first
+    url: https://link2twenty.github.io/strapi-tenanted/docs/limitations/
+    about: What doesn't work, and what other plugins can get wrong.

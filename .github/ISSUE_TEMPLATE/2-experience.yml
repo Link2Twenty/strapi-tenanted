@@ -1,0 +1,15 @@
+name: Tell us how it went
+description: You tried the plugin. This helps when everything worked, too
+body:
+  - type: textarea
+    id: experience
+    attributes:
+      label: How did it go?
+      description: What did you use it for, about how many tenants do you have, and what was hard to find out?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: strapi-tenanted 0.1.0, Strapi 5.68.0, Node.js 24, MySQL 8.4
