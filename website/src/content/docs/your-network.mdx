@@ -7,7 +7,7 @@ Another container, such as your website, can reach Strapi at an address like `ht
 
 ## Turn it on
 
-Set `internalKey` in the [plugin's config](../settings/#where-tenants-are) to a random secret with at least 32 characters, such as from `openssl rand -hex 32`. Then send these headers:
+Set `internalKey` in the [plugin's config](../settings/#where-tenants-are) to a random secret with at least 32 characters, such as from `openssl rand -hex 32`. Strapi doesn't start with it until you have also set `url` in `config/server`, because this address is no use in links. Then send these headers:
 
 | Header                 | Value                                                                             |
 | ---------------------- | --------------------------------------------------------------------------------- |
@@ -39,7 +39,7 @@ export const fetchFromStrapi = async (path: string, init: RequestInit = {}) => {
 - **`X-Strapi-Tenant`.** Never fill it with something that came from a visitor, because it can lead to the control database. A visitor's hostname in `X-Strapi-Tenant-Host` can't.
 - **Images.** Browsers can't send the key, and neither can Next.js's image optimiser. Use the tenant's public `hostname` for files.
 
-The key only chooses the tenant. Requests still need an API token or a user, like they do on a hostname.
+The key only chooses the tenant. Requests still need an API token or a user, like they do on a hostname. Without the right key, a request that names a tenant gets a `403`.
 
 ## Webhooks to your website
 

@@ -3,7 +3,7 @@ title: AI assistants
 description: Let an AI assistant look after tenants, through Strapi's own MCP server.
 ---
 
-Strapi has an [MCP server](https://docs.strapi.io/cms/features/strapi-mcp-server) for AI assistants, at `/mcp`. If you turn it on, each hostname has its own:
+Strapi has an [MCP server](https://docs.strapi.io/cms/features/strapi-mcp-server) for AI assistants. If you turn it on with `mcp: { enabled: true }` in `config/server.ts`, it's at `/mcp` on each hostname:
 
 - **On a tenant's hostname**, it only knows that tenant's content and files.
 - **On the control hostname**, with an Admin token of a root user, it can also manage tenants.

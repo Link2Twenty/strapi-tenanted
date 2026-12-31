@@ -55,7 +55,7 @@ If you leave out `connection`, the plugin creates a database, and a user that ca
 They get every permission in the new tenant. There are two ways to give them a password:
 
 - **Let them choose one.** This is what happens if you leave the password out. You get a link that works as soon as the tenant is ready. It isn't shown again, so copy it.
-- **Choose one for them.** They can sign in straight away. The password is only stored as a hash, so pass it on in a safe way.
+- **Choose one for them**, with `password` in `admin`. It needs at least 8 characters, with an uppercase letter, a lowercase letter and a number. It's only stored as a hash, so pass it on in a safe way.
 
 Without an `admin`, only the root user can get in. They can [open the tenant](../root-user/) and invite someone.
 

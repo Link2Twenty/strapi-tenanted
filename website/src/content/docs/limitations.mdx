@@ -44,7 +44,9 @@ export default ({ env }) => ({
 
 To find out if a plugin needs it, change one of its settings at one tenant, and look at another one straight away. Your own APIs can be in the list too, such as `api::shop`.
 
-It doesn't help if a plugin remembers things outside its services, or prepares its services in `bootstrap`. So try it with two tenants before you rely on it.
+It doesn't help if a plugin remembers things outside its services, or prepares its services in `bootstrap`. So try it with two tenants before you rely on it. Every tenant's copy also takes some memory.
+
+Strapi's own plugins don't need this, and can't be in the list.
 
 ## What a tenant's admin can do
 
@@ -57,7 +59,7 @@ In most Strapi projects, a Super Admin is someone you trust with the server. Her
 
 These are up to you:
 
-- **Email.** With your email account, a tenant's admin can send any email to anyone, in your name. They can also see its server and user name, but not the password. Give tenants [an account of their own](../tenant-settings/) if you don't want that.
+- **Email.** With your email account, a tenant's admin can send any email to anyone, in your name. Depending on the provider, they can also see its server and user name, but not the password. Give tenants [an account of their own](../tenant-settings/) if you don't want that.
 - **Time and space.** Tenants share a processor core and a disk, and one of them can slow down or fill up the server for everyone. Give one that you don't trust [a process of their own](../running-it/#busy-tenants).
 - **Your network.** Still block what Strapi doesn't need, such as your cloud's metadata address, `169.254.169.254`.
 
@@ -71,7 +73,7 @@ These are up to you:
 
 Tenants have to be [migrated](../running-it/#update-your-app) after each update of your app. If you forget and a content type has changed, the tenant answers with a `503` and the **Tenants** page says why. If something else changed, such as the permissions of a new plugin, **nothing warns you**.
 
-The plugin replaces parts of Strapi that aren't meant to be replaced. Run its tests before you update Strapi, and don't update both at once.
+The plugin replaces parts of Strapi that aren't meant to be replaced. Try a Strapi update with a copy of your databases first, and don't update both at once.
 
 ## Strapi features
 

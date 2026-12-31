@@ -97,6 +97,7 @@ Errors have Strapi's own shape, with a message that says what is wrong:
 | Status | When                                                                                                                    |
 | ------ | ----------------------------------------------------------------------------------------------------------------------- |
 | `400`  | Something in the body isn't right, or has a name that the plugin doesn't know. Also if a new `connection` doesn't work. |
-| `403`  | The token doesn't have the permission, or this isn't the control hostname.                                              |
-| `404`  | There is no tenant with that ID.                                                                                        |
+| `401`  | The token is wrong. A tenant's hostname doesn't know the tokens of the control hostname.                                |
+| `403`  | There is no token, or it doesn't have the permission.                                                                   |
+| `404`  | There is no tenant with that ID, or nobody has that hostname.                                                           |
 | `409`  | The ID, a hostname, a database or a secret is taken, or the tenant's status doesn't allow it.                           |

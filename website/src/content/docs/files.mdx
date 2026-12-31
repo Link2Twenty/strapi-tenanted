@@ -117,6 +117,6 @@ const deleteBucket = async (client: S3Client, Bucket: string) => {
 - **Without `tearDown`**, the files of a deleted tenant stay where they are, and the server log says so.
 - **If you turned on versioning** for the buckets, `tearDown` also has to delete the old versions.
 - **To use folders in one bucket instead**, return `{ ...options, rootPath: id }`. The files are apart, but the same credentials can read all of them.
-- **To see private files in the admin panel**, allow the buckets' addresses in `strapi::security` in `config/middlewares.ts`.
+- **To see private files in the admin panel**, allow the buckets' addresses in `strapi::security` in `config/middlewares.ts`, such as `https://*.s3.eu-west-2.amazonaws.com`.
 
 Strapi doesn't start with another provider than the default one until you have set `uploads.providerOptions`, because every tenant would share one place. The plugin is tested with Strapi's local and S3 providers.

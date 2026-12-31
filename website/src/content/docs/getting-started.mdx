@@ -53,6 +53,8 @@ Postgres only allows 100 connections by default, which the tenants can use up on
 
 Then set up `config/database.ts` to use the control database, like the database of any Strapi project.
 
+With MySQL 8, signing in without SSL fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. If MySQL is on another machine, set `ssl` there. If it's on the same one, add `allowPublicKeyRetrieval: true` next to the password.
+
 ## Install the plugin
 
 1. The plugin isn't on npm yet, so build it yourself:
@@ -110,6 +112,8 @@ npm run start
 
 Nobody can do this in the browser. Otherwise, the first visitor would get access to every tenant.
 
+On a real server, set `NODE_ENV=production`. Otherwise Strapi runs in development mode, and its sign-in cookies aren't marked as secure.
+
 Point the control hostname at Strapi, and only let your own network or VPN open it. Then sign in at `https://root.example.com/admin`.
 
 ## Create your first tenant
@@ -127,6 +131,11 @@ The tenant's hostname needs a DNS record and a certificate, like any other websi
 
 ## Behind a proxy
 
-The proxy has to pass on the original `Host` header, because that decides which tenant a request is for. If it sends `X-Forwarded-Host` instead, set `server.proxy.koa` to `true`, and make sure that nobody can reach Strapi without going through the proxy.
+The proxy has to pass on the original `Host` header, because that decides which tenant a request is for.
+
+If your proxy takes care of HTTPS, also set `proxy: { koa: true }` in `config/server.ts`. Strapi then knows that a visitor uses HTTPS, which it needs for secure cookies. It also believes the `X-Forwarded-Host` header, so:
+
+- the proxy has to replace every `X-Forwarded` header that a visitor sends
+- nobody should be able to reach Strapi without going through the proxy
 
 If other containers call Strapi directly, read [Inside your own network](../your-network/).
