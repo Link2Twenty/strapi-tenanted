@@ -1,0 +1,17 @@
+# Changelog
+
+Notable changes to this plugin, newest first.
+
+## 0.1.0
+
+The first release. Nobody has used it with real customers yet, so read [What to know first](https://link2twenty.github.io/strapi-tenanted/docs/limitations/) before you do.
+
+It needs Strapi 5.68.0 or later, and MySQL or Postgres 14 or later.
+
+- **Tenants.** Each one has a database, files, an admin panel and an API on their own hostname, all from one Strapi app.
+- **A Tenants page and an HTTP API** to create, change, pause, delete and restore tenants without a restart. An AI assistant can do most of it through Strapi's MCP server.
+- **A root user** who can open the admin panel of every tenant.
+- **Isolation.** Sign-ins, webhooks, scheduled jobs, login limits and uploads are separate for each tenant. A query that doesn't belong to a tenant is refused.
+- **Settings of their own**, such as an email account, and a database on another server for tenants who need one.
+- **Moving in.** An existing customer can keep their database, files, API tokens and website users.
+- **`strapi-tenanted migrate`**, which updates every tenant's database after a deploy.

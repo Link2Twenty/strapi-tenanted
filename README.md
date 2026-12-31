@@ -14,9 +14,13 @@ Serve many customers ("tenants") from one Strapi 5 app. Each one has a database,
 
 ## Get started
 
+```bash
+npm install strapi-tenanted
+```
+
 You need Strapi `5.68.0` or later, and MySQL or Postgres 14 or later. The free version of Strapi is enough. Paid features aren't supported.
 
-**[Getting started](https://link2twenty.github.io/strapi-tenanted/docs/getting-started/)** takes you from an empty database to your first tenant. The plugin isn't on npm yet, so you build it yourself.
+**[Getting started](https://link2twenty.github.io/strapi-tenanted/docs/getting-started/)** takes you from an empty database to your first tenant.
 
 To try it without a project of your own, you need Node.js 24, or 22.18 or later, and Docker:
 
@@ -46,6 +50,8 @@ Everything is on [the website](https://link2twenty.github.io/strapi-tenanted/doc
 - [Moving an existing customer](https://link2twenty.github.io/strapi-tenanted/docs/moving-customers/)
 - [Running it in production](https://link2twenty.github.io/strapi-tenanted/docs/running-it/)
 - [How it works](https://link2twenty.github.io/strapi-tenanted/docs/development/how-it-works/)
+
+The [changelog](CHANGELOG.md) says what is new in each version.
 
 ## Contributing
 
