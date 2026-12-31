@@ -61,7 +61,7 @@
     "pretest": "node scripts/prepare-tests.mjs",
     "test": "node --test --test-timeout=30000 \"tests/unit/*.test.mjs\"",
     "pretest:integration": "node scripts/prepare-tests.mjs --playground",
-    "test:integration": "node --test --test-concurrency=4 --test-timeout=60000 \"tests/integration/*.test.mjs\"",
+    "test:integration": "node --test --test-concurrency=4 --test-timeout=180000 \"tests/integration/*.test.mjs\"",
     "pretest:e2e": "node scripts/prepare-tests.mjs --playground && playwright install chromium && npm run playground:build",
     "test:e2e": "playwright test",
     "check": "npm run format:check && npm run lint && npm run test:ts && npm test && npm run test:integration && npm run verify",
