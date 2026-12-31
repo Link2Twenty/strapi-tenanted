@@ -51,7 +51,9 @@ Node.js normally stops the whole process for these, and with it every tenant. Th
 
 Each Strapi process opens up to 5 connections for a tenant, and up to 100 for all tenants together. When those are in use, tenants wait for each other and share them fairly.
 
-Set `max_connections` in MySQL to more than all your processes can use together. Count [`maxConnections`](../settings/#connections) and the connections of the control database for each of them, and leave some for migrating tenants.
+Set `max_connections` in MySQL or Postgres to more than all your processes can use together. Count [`maxConnections`](../settings/#connections) and the connections of the control database for each of them, and leave some for migrating tenants.
+
+MySQL allows 151 by default. **Postgres only allows 100**, so there you have to raise it, or lower `maxConnections`. Otherwise it can refuse everyone, including root users.
 
 ## Busy tenants
 

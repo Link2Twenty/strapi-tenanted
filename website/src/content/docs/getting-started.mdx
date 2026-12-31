@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Prepare MySQL, install Strapi Tenanted, create the root user and add your first tenant.
+description: Prepare the database, install Strapi Tenanted, create the root user and add your first tenant.
 ---
 
 <Note type="warning">
@@ -9,7 +9,7 @@ This is a proof of concept. Read [What to know first](../limitations/) before yo
 
 </Note>
 
-You need Strapi `5.68.0` or later, and MySQL. Every tenant shares the same code and content types.
+You need Strapi `5.68.0` or later, and MySQL or Postgres 14 or later. Every tenant shares the same code and content types.
 
 These words come up all the time:
 
@@ -17,9 +17,11 @@ These words come up all the time:
 - The **control hostname** is where you manage tenants, such as `root.example.com`. It has an admin panel too, but none of your customers' content.
 - The **root user** is someone who signs in there. They can open every tenant.
 
-## Prepare MySQL
+## Prepare the database
 
-Strapi needs two MySQL users: one for the control database, and one that can create a database for each new tenant. The second one can only use names that start with `tenant-`.
+Strapi needs two database users: one for the control database, and one that can create a database for each new tenant.
+
+In MySQL, the second one can only use names that start with `tenant-`:
 
 ```sql
 CREATE DATABASE control CHARACTER SET utf8mb4;
@@ -31,7 +33,21 @@ GRANT CREATE USER ON *.* TO 'provisioner'@'%';
 GRANT ALL PRIVILEGES ON `tenant-%`.* TO 'provisioner'@'%' WITH GRANT OPTION;
 ```
 
-`CREATE USER` also allows changing any other user on the server, so don't share the server with unrelated apps.
+In Postgres, the names can't be limited:
+
+```sql
+CREATE ROLE control LOGIN PASSWORD 'a-strong-password';
+GRANT control TO CURRENT_USER;
+CREATE DATABASE control OWNER control;
+REVOKE CONNECT ON DATABASE control FROM PUBLIC;
+
+CREATE ROLE provisioner LOGIN PASSWORD 'another-strong-password' CREATEDB CREATEROLE;
+GRANT CONNECT ON DATABASE control TO provisioner;
+```
+
+In both, the second user may also be able to change other users on the server, so don't share the server with unrelated apps.
+
+Postgres only allows 100 connections by default, which the tenants can use up on their own. Read [Database connections](../running-it/#database-connections) before you go live.
 
 Then set up `config/database.ts` to use the control database, like the database of any Strapi project.
 
