@@ -17,15 +17,13 @@ The plugin's tests cover most of Strapi's own features. They don't cover other p
 | **Work in the background** | Plugins that don't wait for their work get an error, such as a sitemap that isn't updated after publishing.                                      | Let the method [finish after the request](../your-code/#work-of-a-plugin).                   |
 | **Queues**                 | Some libraries run a job as whichever tenant used the queue before.                                                                              | See [Working with tenants in code](../your-code/#queues).                                    |
 
-We saw the first one with `strapi-plugin-backup` 2.0.3, the second with `strapi-cache` 1.13.2, and the third with `strapi-plugin-magic-mail` 4.11.5. They all work as they should in a project with one database.
+That doesn't mean that a plugin is broken, because these problems only show with several tenants. If you run into one, please [tell us](https://github.com/Link2Twenty/strapi-tenanted/issues).
 
 <Note type="warning">
 
 Whatever you use for backups, restore one before you need it, and look for a tenant's content in it. Back up the control database and your encryption key as well. Without those, nobody can open the tenants' databases.
 
 </Note>
-
-GraphQL works, and so does our sister project [strapi-identity](https://link2twenty.github.io/strapi-identity/), from version 0.10.2. Older versions share some limits between tenants, so someone at one tenant could lock out an admin at another.
 
 ### Separate memory
 
@@ -46,7 +44,7 @@ export default ({ env }) => ({
 
 To find out if a plugin needs it, change one of its settings at one tenant, and look at another one straight away. Your own APIs can be in the list too, such as `api::shop`.
 
-It doesn't help if a plugin remembers things outside its services, such as `strapi-plugin-magic-sessionmanager` 4.25.0, or prepares its services in `bootstrap`. So try it with two tenants before you rely on it.
+It doesn't help if a plugin remembers things outside its services, or prepares its services in `bootstrap`. So try it with two tenants before you rely on it.
 
 ## Things you can't change later
 
