@@ -57,6 +57,12 @@ These are for each Strapi process.
 | `pool`           | `{ min: 0, max: 5 }` | The database connections of one tenant. `max` also limits how much of the server they can use.                            |
 | `maxConnections` | `100`                | The connections of all tenants together. For everything that uses it, MySQL allows 151 by default, and Postgres only 100. |
 
+## Other plugins
+
+| Setting          | Default | What it does                                                                                                      |
+| ---------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `separateMemory` | `[]`    | Plugins that get [separate memory](../limitations/#separate-memory) for each tenant, such as `plugin::my-plugin`. |
+
 ## Tenants and the root user
 
 | Setting              | Default | What it does                                                                        |

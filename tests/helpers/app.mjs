@@ -13,6 +13,11 @@ const requireFromStrapi = createRequire(
   createRequire(path.join(root, 'package.json')).resolve('@strapi/strapi/package.json')
 );
 const { Database } = requireFromStrapi('@strapi/database');
+// Strapi doesn't export these. They are the real ones, because the plugin depends on how they work
+const requireRegistry = (name) => {
+  const core = path.dirname(requireFromStrapi.resolve('@strapi/core/package.json'));
+  return requireFromStrapi(path.join(core, 'dist/registries', name));
+};
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -103,6 +108,10 @@ export const createApp = async ({
   internalKey,
   futureFlags = [],
   serverUrl = 'https://root.example.test',
+  separateMemory = [],
+  // Services and controllers of other plugins, by namespace. They start in this order
+  modules = {},
+  plugins = ['strapi-tenanted', ...Object.keys(modules).map((name) => name.split('::')[1])],
   log,
 } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'strapi-tenanted-'));
@@ -152,6 +161,7 @@ export const createApp = async ({
       uploads: { directory: 'tenants', ...uploads },
       pool: { min: 0, max: 5 },
       maxConnections: 100,
+      separateMemory,
       rootSessionHours: 4,
       keepDeletedForDays: 30,
     },
@@ -237,8 +247,14 @@ export const createApp = async ({
       },
     },
     plugin: (name) => ({ upload: uploadPlugin, email: emailPlugin })[name],
+    plugins: Object.fromEntries(plugins.map((name) => [name, {}])),
     get: (name) =>
-      ({ webhookRunner: runner, webhookStore: store, middlewares: { extend() {} } })[name],
+      ({
+        ...registries,
+        webhookRunner: runner,
+        webhookStore: store,
+        middlewares: { extend() {} },
+      })[name],
     service(uid) {
       if (uid.startsWith(PLUGIN)) {
         const name = uid.slice(PLUGIN.length);
@@ -262,6 +278,14 @@ export const createApp = async ({
       }[uid];
     },
   };
+  const registries = {
+    services: requireRegistry('services')(strapi),
+    controllers: requireRegistry('controllers')(strapi),
+  };
+  for (const [namespace, module] of Object.entries(modules)) {
+    registries.services.add(namespace, module.services ?? {});
+    registries.controllers.add(namespace, module.controllers ?? {});
+  }
   const adminAuth = {
     hashPassword: async (password) => `hash of ${password.length}`,
     forgotPassword: async (work) => work?.(),

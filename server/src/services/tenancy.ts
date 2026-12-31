@@ -311,6 +311,12 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
      */
     runAsStrapi: <T>(callback: () => T): T => storage.run({}, callback),
 
+    /**
+     * Runs a callback that makes something for all tenants, for code that a tenant may have started. It
+     * doesn't know about that tenant, and what it starts can't go on afterwards.
+     */
+    runForEveryone: <T>(callback: () => T): T => runDetached(() => runInScope(undefined, callback)),
+
     /** Throws if the running code belongs to a request or job that is over */
     assertOpen,
 

@@ -9,13 +9,14 @@ Strapi was made for one project with one database. This plugin changes that from
 
 The plugin's tests cover most of Strapi's own features. They don't cover other plugins, and these kinds need care:
 
-| Kind of plugin | What goes wrong                                                                                                                                  | What to do                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| **Backups**    | Plugins that run on a schedule back up every tenant, but not the control database. The names of the files may not say which tenant they are for. | Back up the control database as well, or the whole database server, and your tenants' files. |
-| **Caching**    | Plugins that store answers by path, such as `/api/courses`, give one tenant's content to the others.                                             | Add the tenant to the cache key, or cache in front of Strapi by hostname.                    |
-| **Queues**     | Some libraries run a job as whichever tenant used the queue before.                                                                              | See [Working with tenants in code](../your-code/#queues).                                    |
+| Kind of plugin         | What goes wrong                                                                                                                                  | What to do                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| **Backups**            | Plugins that run on a schedule back up every tenant, but not the control database. The names of the files may not say which tenant they are for. | Back up the control database as well, or the whole database server, and your tenants' files. |
+| **Caching**            | Plugins that store answers by path, such as `/api/courses`, give one tenant's content to the others.                                             | Add the tenant to the cache key, or cache in front of Strapi by hostname.                    |
+| **Settings in memory** | Plugins that remember their settings give one tenant's settings to the others.                                                                   | Give the plugin [separate memory](#separate-memory).                                         |
+| **Queues**             | Some libraries run a job as whichever tenant used the queue before.                                                                              | See [Working with tenants in code](../your-code/#queues).                                    |
 
-We saw the first one with `strapi-plugin-backup` 2.0.3, and the second with `strapi-cache` 1.13.2. Both work as they should in a project with one database.
+We saw the first one with `strapi-plugin-backup` 2.0.3, the second with `strapi-cache` 1.13.2, and the third with `strapi-plugin-magic-mail` 4.11.5. They all work as they should in a project with one database.
 
 <Note type="warning">
 
@@ -24,6 +25,27 @@ Whatever you use for backups, restore one before you need it, and look for a ten
 </Note>
 
 GraphQL works, and so does our sister project [strapi-identity](https://link2twenty.github.io/strapi-identity/), from version 0.10.2. Older versions share some limits between tenants, so someone at one tenant could lock out an admin at another.
+
+### Separate memory
+
+A plugin in `separateMemory` gets services and controllers of its own for each tenant, so what it remembers about one doesn't reach the others:
+
+```ts
+export default ({ env }) => ({
+  // Put this one first, because it has to start before the plugins in the list
+  'strapi-tenanted': {
+    enabled: true,
+    config: {
+      // ...
+      separateMemory: ['plugin::my-plugin'],
+    },
+  },
+});
+```
+
+To find out if a plugin needs it, change one of its settings at one tenant, and look at another one straight away. Your own APIs can be in the list too, such as `api::shop`.
+
+It doesn't help if a plugin remembers things outside its services, such as `strapi-plugin-magic-sessionmanager` 4.25.0, or prepares its services in `bootstrap`. So try it with two tenants before you rely on it.
 
 ## Things you can't change later
 

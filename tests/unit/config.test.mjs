@@ -48,6 +48,17 @@ describe('Config', () => {
     }
   });
 
+  it('checks the names of plugins that need separate memory', () => {
+    validate({ separateMemory: ['plugin::memo', 'api::course'] });
+    for (const separateMemory of ['plugin::memo', ['memo'], ['plugin::memo.settings'], [1], null]) {
+      assert.throws(() => validate({ separateMemory }), /"separateMemory" must be a list of names/);
+    }
+    assert.throws(
+      () => validate({ separateMemory: ['plugin::strapi-tenanted'] }),
+      /can't have "plugin::strapi-tenanted"/
+    );
+  });
+
   it('always ends the sessions of the root user at tenants', () => {
     for (const rootSessionHours of [0, '4', Number.NaN]) {
       assert.throws(() => validate({ rootSessionHours }), /rootSessionHours/);
