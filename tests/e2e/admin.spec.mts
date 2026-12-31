@@ -245,6 +245,25 @@ test('gives a tenant settings of their own', async ({ page }) => {
   await expect(page.getByText('from-their-old-strapi')).toHaveCount(0);
 });
 
+test('can continue with a tenant when the server that was setting it up stopped', async ({
+  page,
+}) => {
+  await withRoot((connection) =>
+    connection.query(
+      "UPDATE `e2e-root`.strapi_tenanted_tenants SET state = 'provisioning', updated_at = ? WHERE tenant_id = 'initech'",
+      [new Date(Date.now() - 16 * 60_000)]
+    )
+  );
+  await openAsRoot(page);
+  const row = tenantRow(page, 'initech');
+  await expect(row.getByText('Interrupted')).toBeVisible();
+  await expect(row.getByText(/^A server stopped while it was being set up/)).toBeVisible();
+
+  await row.getByRole('button', { name: 'Try again' }).click();
+  await expectReady(page, 'initech');
+  await expect(row.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
 test('says which tenant does not work', async ({ page }) => {
   await withRoot((connection) => connection.query('DROP TABLE `e2e-hooli`.strapi_database_schema'));
   await openAsRoot(page);

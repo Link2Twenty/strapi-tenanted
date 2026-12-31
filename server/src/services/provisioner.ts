@@ -47,12 +47,15 @@ type TenantRow = {
   config: string | null;
   admin: string | null;
   createdAt: string;
+  updatedAt: Date | string;
 };
 
 export type TenantDetails = Hostnames & {
   id: string;
   status: Tenant['state'];
   error: string | null;
+  /** Whether a server started to set it up, but never finished. It can be tried again then */
+  isInterrupted: boolean;
   /** Until the tenant has been ready once. Deleting it then removes it straight away */
   isUnused: boolean;
   /** Only for deleted tenants: when they are removed for good */
@@ -95,6 +98,9 @@ const STATE_DESCRIPTIONS: Record<Tenant['state'], string> = {
   purging: 'is being removed for good',
 };
 
+/** From when a server must have shown that it's still working on a tenant */
+const getAbandonedDate = () => new Date(Date.now() - ABANDONED_AFTER_MS);
+
 /** Creates tenants and sets them up in the background, while the app keeps running */
 const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
   const databases = getService(strapi, 'databases');
@@ -127,7 +133,7 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
       .query(HOSTNAME)
       .findMany({ where: { tenantId: { $in: ids } }, orderBy: { id: 'asc' } });
     return rows.map((row) => {
-      const { tenantId: id, state, error, isUnused, purgeAt, createdAt } = row;
+      const { tenantId: id, state, error, isUnused, purgeAt, createdAt, updatedAt } = row;
       // The main one was added first
       const [hostname, ...associatedHostnames] = all
         .filter(({ tenantId }) => tenantId === id)
@@ -138,6 +144,7 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
         associatedHostnames,
         status: state,
         error: error ?? null,
+        isInterrupted: state === 'provisioning' && new Date(updatedAt) < getAbandonedDate(),
         isUnused: isUnused === true,
         purgeAt: purgeAt ? new Date(purgeAt).toISOString() : null,
         configPaths: overrides.listPaths(readConfig(row)),
@@ -443,7 +450,6 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
       from: Tenant['state'][],
       data: Partial<TenantRow>
     ): Promise<void> {
-      const abandoned = new Date(Date.now() - ABANDONED_AFTER_MS);
       const { count } = await tenants().updateMany({
         where: {
           tenantId: id,
@@ -451,7 +457,7 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
           $or: [
             { state: { $in: from.filter((state) => state !== 'provisioning') } },
             ...(from.includes('provisioning')
-              ? [{ state: 'provisioning', updatedAt: { $lt: abandoned } }]
+              ? [{ state: 'provisioning', updatedAt: { $lt: getAbandonedDate() } }]
               : []),
           ],
         },
@@ -479,16 +485,6 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
       tenancy.runInControlDatabase(async () =>
         describe(await tenants().findMany({ orderBy: { tenantId: 'asc' } }))
       ),
-
-    /** The tenants that a server started to set up, but never finished */
-    listAbandoned: (): Promise<string[]> =>
-      tenancy.runInControlDatabase(async () => {
-        const abandoned = new Date(Date.now() - ABANDONED_AFTER_MS);
-        const rows: TenantRow[] = await tenants().findMany({
-          where: { state: 'provisioning', updatedAt: { $lt: abandoned } },
-        });
-        return rows.map(({ tenantId }) => tenantId);
-      }),
 
     find: (id: string): Promise<TenantDetails> =>
       tenancy.runInControlDatabase(async () => (await describe([await findRow(id)]))[0]),
