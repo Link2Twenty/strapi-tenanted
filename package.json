@@ -14,7 +14,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/Link2Twenty/strapi-tenanted.git"
+    "url": "git+https://github.com/Link2Twenty/strapi-tenanted.git"
   },
   "license": "MIT",
   "author": "Andrew Bone <AndrewB05+strapi@gmail.com>",
@@ -52,6 +52,7 @@
     "watch": "strapi-plugin watch",
     "verify": "strapi-plugin verify",
     "prepublishOnly": "npm run build && npm run verify",
+    "release:version": "changeset version && npm version --no-git-tag-version --allow-same-version $(node -p \"require('./package.json').version\")",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
@@ -78,6 +79,7 @@
     "website:screenshots": "node website/scripts/screenshots.ts"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.2.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
     "@strapi/sdk-plugin": "^6.1.1",
