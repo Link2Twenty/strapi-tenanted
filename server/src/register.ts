@@ -1,12 +1,15 @@
 import { isolateAddresses } from './isolation/addresses';
 import { isolateConfig } from './isolation/config';
+import { refuseSharedCookies } from './isolation/cookies';
 import { isolateCron } from './isolation/cron';
 import { refuseCustomOrder } from './isolation/custom-order';
 import { isolateDatabase } from './isolation/database';
+import { isolateDiagnostics } from './isolation/diagnostics';
 import { isolateFavicon, isolatePublicFolder } from './isolation/files';
 import { disableFirstAdminPage } from './isolation/first-admin';
 import { labelLogs } from './isolation/logs';
 import { isolateMemory } from './isolation/memory';
+import { limitRequests } from './isolation/outgoing';
 import { isolateRateLimits } from './isolation/rate-limits';
 import { isolateRequests } from './isolation/requests';
 import { isolateSecrets } from './isolation/secrets';
@@ -31,6 +34,8 @@ const register: Plugin.LoadedPlugin['register'] = async ({ strapi }) => {
     );
   }
 
+  refuseSharedCookies(strapi);
+
   const tenancy = getService(strapi, 'tenancy');
   const overrides = getService(strapi, 'overrides');
   await tenancy.load();
@@ -51,6 +56,8 @@ const register: Plugin.LoadedPlugin['register'] = async ({ strapi }) => {
   isolatePublicFolder(strapi, storage);
   isolateFavicon(strapi, tenancy, storage);
   disableFirstAdminPage(strapi);
+  isolateDiagnostics(strapi);
+  limitRequests(strapi, tenancy);
   registerTenantMcpTools({ strapi });
 
   if (!tenancy.isPinned()) {

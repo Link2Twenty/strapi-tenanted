@@ -18,7 +18,8 @@ const HTTP_CHANNEL = 'http.client.request.created';
 const FETCH_CHANNEL = 'undici:request:create';
 
 // 0.0.0.0 is what `host` in config/server often is, and it also works as an address
-const LOCAL_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]', '0.0.0.0', '[::]'];
+// Node.js leaves the brackets out where a URL has them
+const LOCAL_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0', '[::]', '::'];
 
 /**
  * Some code calls the Strapi that it runs in, such as a plugin that downloads an image to look at it. It
@@ -31,16 +32,15 @@ const LOCAL_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]', '0.0.0.0', '[::]'];
  * @returns a function that stops this
  */
 export const nameTenantInOwnRequests = (strapi: Core.Strapi, tenancy: Tenancy): (() => void) => {
+  const isOwnHostname = (hostname: string): boolean =>
+    LOCAL_HOSTNAMES.includes(hostname) || hostname === strapi.config.get('server.host');
+
   const isOwnAddress = (origin: string): boolean => {
     const address = strapi.server.httpServer.address();
     if (!address || typeof address === 'string' || !URL.canParse(origin)) return false;
 
     const { protocol, hostname, port } = new URL(origin);
-    return (
-      protocol === 'http:' &&
-      Number(port || 80) === address.port &&
-      (LOCAL_HOSTNAMES.includes(hostname) || hostname === strapi.config.get('server.host'))
-    );
+    return protocol === 'http:' && Number(port || 80) === address.port && isOwnHostname(hostname);
   };
 
   const addHeaders = (origin: string, add: (name: string, value: string) => void) => {
@@ -54,6 +54,8 @@ export const nameTenantInOwnRequests = (strapi: Core.Strapi, tenancy: Tenancy): 
     const { request } = message as { request: ClientRequest };
     // Someone who gives all headers as a list has them sent as they are
     if (request.headersSent) return;
+    // The Host header can say something else than where the request goes, and the key must not get out
+    if (!isOwnHostname(request.host)) return;
     if (request.hasHeader(ID_HEADER) || request.hasHeader(HOST_HEADER)) return;
     addHeaders(`${request.protocol}//${request.getHeader('host')}`, (name, value) =>
       request.setHeader(name, value)

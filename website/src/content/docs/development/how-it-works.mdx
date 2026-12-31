@@ -37,6 +37,9 @@ Strapi keeps some things in memory, or in one place for the whole app. Each file
 | `background.ts`    | Lets Strapi finish what it starts without waiting for it, such as an email for a new password or a failed login in the audit log.                                                |
 | `transfer.ts`      | Turns `strapi transfer` off, because it stops lifecycle hooks for everyone.                                                                                                      |
 | `custom-order.ts`  | Refuses to start with Strapi's experimental custom order of entries, which keeps its settings in memory.                                                                         |
+| `diagnostics.ts`   | Only shows Strapi's diagnostics, which have the config in them, to the root user.                                                                                                |
+| `cookies.ts`       | Refuses to start with a domain for the admin panel's cookies, because tenants would get those of others.                                                                         |
+| `outgoing.ts`      | Keeps webhooks, sign-in providers and files from a URL away from private addresses, if a tenant's admin chose them.                                                              |
 | `first-admin.ts`   | Turns off the page that makes the first visitor a Super Admin.                                                                                                                   |
 | `root-sessions.ts` | Checks that a root user may still be at a tenant.                                                                                                                                |
 | `errors.ts`        | Keeps an error that nobody handled from cutting every tenant off.                                                                                                                |

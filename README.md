@@ -22,24 +22,26 @@ The database in `config/database` becomes the **control database**. It holds the
 
 These would still mix tenants up, so the plugin deals with each one:
 
-| What               | The problem                                                                                 | What the plugin does                                                                                              |
-| ------------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Logins             | With one shared secret, user 5's token at one tenant works for user 5 at another            | Gives each tenant its own secrets, worked out from yours                                                          |
-| Sessions           | Strapi signs their cookies with the same keys, so one from a tenant works at the others     | Signs them with different keys for each tenant                                                                    |
-| Login limits       | Strapi counts attempts in one list, so attempts at one tenant lock people out of the others | Counts them for each tenant                                                                                       |
-| First admin user   | The first visitor of an empty admin panel becomes its super admin                           | Turns that page off                                                                                               |
-| Webhooks           | Strapi keeps one list in memory, so a tenant's content goes to everyone's URLs              | Reads the tenant's webhooks from its database for each event                                                      |
-| Cron jobs          | They run without a request, and on every server                                             | Runs jobs from startup [once for every tenant](#scheduled-jobs)                                                   |
-| Links              | Emails and redirects use the one address in the config                                      | Gives each tenant links with their own hostname                                                                   |
-| Uploads            | Every file is in the same folder or bucket                                                  | Gives each tenant their own folder, or their own bucket with any upload provider                                  |
-| Public folder      | Every hostname serves the same files                                                        | Looks in the tenant's own public folder first                                                                     |
-| Outdated databases | A tenant's tables might not match the app yet                                               | Answers with a 503 until the tenant is migrated                                                                   |
-| Settings           | Every tenant uses the same config folder                                                    | Lets a tenant have [settings of their own](#settings-of-their-own)                                                |
-| Database settings  | Code that connects by itself, such as for a backup, finds the control database              | Gives it the current tenant's settings                                                                            |
-| Services           | Strapi creates each one once, so it can keep a setting of the tenant that used it first     | Creates them without a tenant. Plugins can also get [separate memory](#plugins-that-remember-things) for each one |
-| Background work    | A timer or queue keeps the tenant of the request that happened to start it                  | Refuses to use a tenant after its request is over                                                                 |
-| Data transfer      | Lifecycle hooks stop for everyone while one tenant is connected                             | [Turns it off](#moving-content-with-strapis-own-commands), except in a process for one tenant                     |
-| Everything else    | Some code might not know which tenant it is for                                             | Refuses the query. It never falls back to another database                                                        |
+| What                    | The problem                                                                                                       | What the plugin does                                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Logins                  | With one shared secret, user 5's token at one tenant works for user 5 at another                                  | Gives each tenant its own secrets, worked out from yours                                                          |
+| Sessions                | Strapi signs their cookies with the same keys, so one from a tenant works at the others                           | Signs them with different keys for each tenant                                                                    |
+| Login limits            | Strapi counts attempts in one list, so attempts at one tenant lock people out of the others                       | Counts them for each tenant                                                                                       |
+| First admin user        | The first visitor of an empty admin panel becomes its super admin                                                 | Turns that page off                                                                                               |
+| Webhooks                | Strapi keeps one list in memory, so a tenant's content goes to everyone's URLs                                    | Reads the tenant's webhooks from its database for each event                                                      |
+| Cron jobs               | They run without a request, and on every server                                                                   | Runs jobs from startup [once for every tenant](#scheduled-jobs)                                                   |
+| Links                   | Emails and redirects use the one address in the config                                                            | Gives each tenant links with their own hostname                                                                   |
+| Uploads                 | Every file is in the same folder or bucket                                                                        | Gives each tenant their own folder, or their own bucket with any upload provider                                  |
+| Public folder           | Every hostname serves the same files                                                                              | Looks in the tenant's own public folder first                                                                     |
+| Outdated databases      | A tenant's tables might not match the app yet                                                                     | Answers with a 503 until the tenant is migrated                                                                   |
+| Settings                | Every tenant uses the same config folder                                                                          | Lets a tenant have [settings of their own](#settings-of-their-own)                                                |
+| Diagnostics             | Strapi shows admins most of your config folder                                                                    | Only shows it on a control hostname                                                                               |
+| Addresses from a tenant | Their admins choose where webhooks, sign-in providers and files from a URL lead, which can be inside your network | [Only lets those reach public addresses](#what-a-tenants-admin-can-do)                                            |
+| Database settings       | Code that connects by itself, such as for a backup, finds the control database                                    | Gives it the current tenant's settings                                                                            |
+| Services                | Strapi creates each one once, so it can keep a setting of the tenant that used it first                           | Creates them without a tenant. Plugins can also get [separate memory](#plugins-that-remember-things) for each one |
+| Background work         | A timer or queue keeps the tenant of the request that happened to start it                                        | Refuses to use a tenant after its request is over                                                                 |
+| Data transfer           | Lifecycle hooks stop for everyone while one tenant is connected                                                   | [Turns it off](#moving-content-with-strapis-own-commands), except in a process for one tenant                     |
+| Everything else         | Some code might not know which tenant it is for                                                                   | Refuses the query. It never falls back to another database                                                        |
 
 ## Setting it up
 
@@ -96,6 +98,8 @@ You need Strapi `5.68.0` or later, and MySQL or Postgres 14 or later. Every tena
          rootSessionHours: 4,
          // How long a deleted tenant can be restored
          keepDeletedForDays: 30,
+         // Hosts in your network that tenants' webhooks and sign-in providers can use
+         allowedPrivateHosts: ['website'],
        },
      },
    });
@@ -431,7 +435,8 @@ Your code reads these like any other setting, with `strapi.config.get('shop.paym
 - **A section has to exist** in your config folder or belong to a plugin, so that a typing mistake doesn't go unnoticed.
 - **Some settings can't be different**, because Strapi only reads them when it starts: `server`, `database`, `middlewares`, `plugins`, `features`, and everything in `admin` except `apiToken`, `forgotPassword`, `secrets` and `transfer`. For files, use `storage`. Other plugins can also read a setting only once, and then a tenant's own one has no effect, unless the plugin has [separate memory](#plugins-that-remember-things).
 - **A tenant with email settings gets their own email provider**, which can be another package that your project has installed.
-- **Only let people and scripts create and change tenants if you would trust them with the server.** Some email providers can be told to run a program.
+- **Some settings are refused**, because they would run a program or code on the server: `sendmail`, `path` and `args` for an email provider, and anything but placeholders in `admin.forgotPassword`.
+- **Only let people and scripts create and change tenants if you would trust them with the server.** The plugin doesn't know which settings of other packages are dangerous.
 
 ## Moving an existing customer
 
@@ -539,6 +544,21 @@ Some things are left out on purpose:
 - **Deleting a tenant**, because it affects a whole customer. The root user does that on the **Tenants** page, or a script with the API.
 - **Signing in to a tenant, and the link for its first admin user.** Whoever has one of those can get in, so they should not be in a conversation. Open the new tenant from the **Tenants** page and invite the first admin user there.
 - **Passwords of databases, settings for files, and a tenant's own settings**, for the same reason. Use the API for a customer who already has a database or a bucket.
+
+## What a tenant's admin can do
+
+In most Strapi projects, a super admin is someone you trust with the server. Here, it can be anyone at a customer. The plugin deals with these:
+
+- **Webhooks, sign-in providers and files from a URL only reach public addresses.** Otherwise a tenant could use your server to look around in your network. If they need something in it, such as your website's container, list its host in `allowedPrivateHosts`, without the port. Your own code can still reach everything. If you set `server.proxy`, your proxy has to refuse these addresses for webhooks and files from a URL.
+- **`webhooks.defaultHeaders` from `config/server` are only sent for the control hostname**, because a tenant could read them at an address of their own.
+- **Strapi's diagnostics are only for the root user**, because they have most of your config folder in them.
+- **Strapi doesn't start with a `domain` for the admin panel's cookies**, because tenants could then use each other's sign-ins.
+
+These are up to you:
+
+- **Email.** With your email account, a tenant's admin can send any email to anyone, in your name. They can also see its server and user name, but not the password. Give tenants [an account of their own](#settings-of-their-own) if you don't want that.
+- **Time and space.** Tenants share a processor core and a disk, and one of them can slow down or fill up the server for everyone. Give one that you don't trust [a process of their own](#running-it-for-many-tenants).
+- **Your network.** Still block what Strapi doesn't need, such as your cloud's metadata address, `169.254.169.254`.
 
 ## Working with a tenant in code
 

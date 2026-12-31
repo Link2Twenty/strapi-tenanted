@@ -111,6 +111,9 @@ export const createApp = async ({
   separateMemory = [],
   backgroundWork = {},
   pathsWithoutTenant = [],
+  allowedPrivateHosts = [],
+  // More of what is in the config folder
+  config = {},
   // Services and controllers of other plugins, by namespace. They start in this order
   modules = {},
   plugins = ['strapi-tenanted', ...Object.keys(modules).map((name) => name.split('::')[1])],
@@ -166,6 +169,7 @@ export const createApp = async ({
       separateMemory,
       backgroundWork,
       pathsWithoutTenant,
+      allowedPrivateHosts,
       rootSessionHours: 4,
       keepDeletedForDays: 30,
     },
@@ -184,6 +188,7 @@ export const createApp = async ({
     dirs: { app: { root: dir }, static: { public: path.join(dir, 'public') } },
     'plugin::users-permissions.jwtSecret': 'users-secret',
     'admin.auth.secret': 'admin-secret',
+    ...config,
   };
   const origins = {};
   const jobs = {};
@@ -213,7 +218,13 @@ export const createApp = async ({
         ] ?? fallback,
       has: (key) => key in settings,
     },
-    admin: { routes: { admin: { routes: [{ handler: 'authentication.registerAdmin' }] } } },
+    admin: {
+      routes: {
+        admin: {
+          routes: [{ handler: 'authentication.registerAdmin' }, { handler: 'admin.debugDump' }],
+        },
+      },
+    },
     features: { future: { isEnabled: (flag) => futureFlags.includes(flag) } },
     get dirs() {
       return this.config.get('dirs');
@@ -273,6 +284,7 @@ export const createApp = async ({
           findUserPermissions: async ({ id }) => permissions[id] ?? [],
         },
         'admin::role': { getSuperAdmin: async () => ({ id: 1 }) },
+        'plugin::upload.file': files,
         'admin::metrics': { sendDidInviteUser: async () => {} },
         'admin::user': {
           getLanguagesInUse: async () => [],
@@ -291,6 +303,7 @@ export const createApp = async ({
     registries.services.add(namespace, module.services ?? {});
     registries.controllers.add(namespace, module.controllers ?? {});
   }
+  const files = { fetchUrlToInputFile: async () => {} };
   const adminAuth = {
     hashPassword: async (password) => `hash of ${password.length}`,
     forgotPassword: async (work) => work?.(),
@@ -314,6 +327,10 @@ export const createApp = async ({
     },
   };
   const runner = {
+    config: { defaultHeaders: { authorization: 'shared' } },
+    async run() {
+      return this.config.defaultHeaders;
+    },
     webhooksMap: new Map(),
     listeners: new Map(),
     queue: { subscribe: (callback) => (worker = callback), enqueue: (job) => worker(job) },

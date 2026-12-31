@@ -112,6 +112,37 @@ describe("A tenant's own config", () => {
     assert.equal({}.isAdmin, undefined);
   });
 
+  it('refuses settings that would run a program or code on the server', async () => {
+    const attempts = [
+      ...[
+        { sendmail: true },
+        { path: '/usr/bin/something' },
+        { transport: { args: ['x'] } },
+        { url: 'smtp://mail.test/?pool=false&sendmail=true' },
+        { url: 'smtp://mail.test/?%73endmail=true' },
+        'smtp://mail.test/?path=x',
+      ].map((providerOptions) => ({ 'plugin::email': { providerOptions } })),
+      ...['<% code %>', '<%- url %>', '<%= url %> <%= run() %>'].map((text) => ({
+        admin: { forgotPassword: { emailTemplate: { text } } },
+      })),
+    ];
+    await create('acme');
+    for (const config of attempts) {
+      const refused = { status: 400, message: /start a program|no other code/ };
+      await assert.rejects(app.provisioner.update('acme', { config }), refused);
+    }
+    assert.equal((await app.rows('tenant'))[0].config, null);
+
+    await app.provisioner.update('acme', {
+      config: {
+        'plugin::email': { providerOptions: { host: 'mail.test', auth: { user: 'a', pass: '?' } } },
+        admin: {
+          forgotPassword: { emailTemplate: { text: 'Hi <%= user.firstname %>: <%=url%>' } },
+        },
+      },
+    });
+  });
+
   describe("with the secret of their visitors' tokens", () => {
     it('uses it as it is, also for sessions', async () => {
       app.strapi.sessionManager.defineOrigin('users-permissions', { jwtSecret: 'users-secret' });

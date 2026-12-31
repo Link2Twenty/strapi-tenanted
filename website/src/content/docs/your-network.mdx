@@ -41,6 +41,16 @@ export const fetchFromStrapi = async (path: string, init: RequestInit = {}) => {
 
 The key only chooses the tenant. Requests still need an API token or a user, like they do on a hostname.
 
+## Webhooks to your website
+
+A tenant's webhooks only reach public addresses. If one has to call your website's container, such as `http://website:3000`, allow that host in the [plugin's config](../settings/#inside-your-network):
+
+```ts
+allowedPrivateHosts: ['website'],
+```
+
+Every tenant can then use it, on any port.
+
 ## From Strapi itself
 
 Code that runs in Strapi doesn't need any of this. If a plugin calls the server that it runs in, such as `http://127.0.0.1:1337` to download an image, it reaches the tenant that it is working for.

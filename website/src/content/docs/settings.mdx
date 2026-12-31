@@ -27,6 +27,12 @@ export default ({ env }) => ({
 | `controlHostnames` | Where root users sign in. No tenant can use these.                                                        |
 | `internalKey`      | Lets other servers in [your network](../your-network/) name a tenant in a header. At least 32 characters. |
 
+## Inside your network
+
+| Setting               | Default | What it does                                                                                                                                                                                                 |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `allowedPrivateHosts` | `[]`    | Hosts that tenants' webhooks, sign-in providers and files from a URL can use, although they [aren't public](../limitations/#what-a-tenants-admin-can-do). Such as `website` or `10.0.0.5`, without the port. |
+
 ## Creating tenants
 
 | Setting                       | Default   | What it does                                                                                                                |

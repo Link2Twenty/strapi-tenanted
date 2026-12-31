@@ -116,6 +116,7 @@ export default ({ env }) => {
         separateMemory: env.array('SEPARATE_MEMORY', []),
         backgroundWork: env.json('BACKGROUND_WORK', {}),
         pathsWithoutTenant: env.array('PATHS_WITHOUT_TENANT', []),
+        allowedPrivateHosts: env.array('ALLOWED_PRIVATE_HOSTS', []),
         uploads: {
           directory: env('TENANTS_DIRECTORY', 'tenants'),
           ...s3?.uploads,
