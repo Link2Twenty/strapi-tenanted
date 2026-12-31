@@ -13,11 +13,13 @@ const HEALTH_CHECK_PATH = '/_health';
 
 // For callers in the same network. They reach Strapi by a name such as "strapi", which says nothing
 // about the tenant, and `fetch` doesn't let them send another Host.
-const ID_HEADER = 'x-strapi-tenant';
+export const ID_HEADER = 'x-strapi-tenant';
 // Separate from the id, because its value usually comes from a visitor. So it can't name the control
 // database, whatever they send.
-const HOST_HEADER = 'x-strapi-tenant-host';
-const KEY_HEADER = 'x-strapi-tenant-key';
+export const HOST_HEADER = 'x-strapi-tenant-host';
+export const KEY_HEADER = 'x-strapi-tenant-key';
+/** For requests that this process sends to itself. Nobody else has it */
+export const OWN_KEY = crypto.randomBytes(32).toString('hex');
 
 const hash = (value: string) => crypto.createHash('sha256').update(value).digest();
 const isSame = (a: string, b: string) => crypto.timingSafeEqual(hash(a), hash(b));
@@ -29,6 +31,7 @@ export const createTenantMiddleware = (
   { internalKey, pathsWithoutTenant }: Pick<PluginConfig, 'internalKey' | 'pathsWithoutTenant'>
 ): Middleware => {
   const openPaths = new Set([HEALTH_CHECK_PATH, ...pathsWithoutTenant]);
+  const keys = internalKey === undefined ? [OWN_KEY] : [OWN_KEY, internalKey];
 
   return async (ctx, next) => {
     // Without a tenant, and not in the control database either, so any query is refused
@@ -36,12 +39,14 @@ export const createTenantMiddleware = (
 
     const id = ctx.get(ID_HEADER);
     const host = ctx.get(HOST_HEADER);
-    const isInternal = internalKey !== undefined && Boolean(id || host);
+    const isNamed = Boolean(id || host);
+    const hasKey = isNamed && keys.some((key) => isSame(ctx.get(KEY_HEADER), key));
+    const isInternal = isNamed && (hasKey || internalKey !== undefined);
 
     if (isInternal) {
       // Every tenant has the same URL here, so a cache has to look at these as well
       ctx.vary([ID_HEADER, HOST_HEADER]);
-      if (!isSame(ctx.get(KEY_HEADER), internalKey)) {
+      if (!hasKey) {
         ctx.set('Cache-Control', 'no-store');
         return ctx.forbidden(`${KEY_HEADER} is missing or wrong`);
       }

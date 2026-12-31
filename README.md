@@ -334,6 +334,8 @@ export const fetchFromStrapi = async (path: string, init: RequestInit = {}) => {
 - **The key only chooses the tenant.** Requests still need an API token or a user, like they do on a hostname. Without the right key, a request that names a tenant gets a `403`.
 - **Images in the browser** need a public address, because browsers can't send the key. The same goes for Next.js's image optimizer, which doesn't send any headers. Files in S3 already have an address of their own.
 
+**Code that runs in Strapi itself doesn't need any of this.** If a plugin calls the server that it runs in, such as `http://127.0.0.1:1337` to download an image, it reaches the tenant that it is working for. Before Node.js 22.12, this only works for `fetch`.
+
 ## Creating tenants with the API
 
 Sign in on the control hostname and create an API token under **Settings** -> **API Tokens**. Choose **Custom**, and allow the actions you need under this plugin's name. These requests only work on the control hostname, or [from inside your network](#from-inside-your-network) with `X-Strapi-Tenant: control`.

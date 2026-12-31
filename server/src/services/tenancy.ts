@@ -287,6 +287,12 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
     /** The same, but not if that is only because the whole process belongs to one tenant */
     currentInScope: (): Tenant | undefined => storage.getStore()?.tenant,
 
+    /** The id of whoever the running code works for, which can also be the control database */
+    currentId(): string | undefined {
+      const scope = getScope();
+      return scope && isOpen(scope) ? (scope.tenant?.id ?? CONTROL_ID) : undefined;
+    },
+
     /** The tenants to do scheduled work for */
     listReady: (): Tenant[] =>
       registry
