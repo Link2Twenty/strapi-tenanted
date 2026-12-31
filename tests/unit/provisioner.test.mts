@@ -584,8 +584,12 @@ describe('Creating tenants', () => {
         signals[id] = signal!;
         return id === 'c' ? migrate(id) : new Promise(() => {});
       };
-      limitTo(50);
+      // Enough to get as far as the migration, also on a slow machine
+      limitTo(1000);
       for (const id of ['a', 'b', 'c']) await create(id);
+      while (!signals.a || !signals.b) await later(5);
+      // For the one that is still waiting
+      limitTo(20_000);
 
       for (const id of ['a', 'b']) {
         const { status, error } = await waitUntilDone(id);
