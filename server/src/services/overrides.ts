@@ -17,6 +17,31 @@ const ADMIN_KEYS = ['apiToken', 'forgotPassword', 'secrets', 'transfer'];
 // Only the name of a package, because a path could load any file on the server
 const PACKAGE_RE = /^(@[a-z0-9-][a-z0-9-._]*\/)?[a-z0-9-][a-z0-9-._]*$/;
 
+// With these, the usual email provider starts a program instead of connecting to a server
+const PROGRAM_OPTIONS = ['sendmail', 'path', 'args'];
+// What a template can fill in. Anything else between these brackets is code, which would run
+const PLACEHOLDER_RE = /<%=\s*[\w.]+\s*%>/g;
+
+/** Finds an option that starts a program, also if it is in the address of an email server */
+const findProgramOption = (value: unknown): string | undefined => {
+  if (typeof value === 'string') {
+    if (!URL.canParse(value)) return undefined;
+    const names = [...new URL(value).searchParams.keys()];
+    return names.find((name) => PROGRAM_OPTIONS.includes(name));
+  }
+  if (typeof value !== 'object' || value === null) return undefined;
+  for (const [key, inner] of Object.entries(value)) {
+    const found = PROGRAM_OPTIONS.includes(key) ? key : findProgramOption(inner);
+    if (found) return found;
+  }
+  return undefined;
+};
+
+const hasCode = (value: unknown): boolean =>
+  typeof value === 'string'
+    ? value.replace(PLACEHOLDER_RE, '').includes('<%')
+    : typeof value === 'object' && value !== null && Object.values(value).some(hasCode);
+
 const read = (config: unknown, name: string): unknown =>
   name
     .split('.')
@@ -100,6 +125,20 @@ const createOverrides = ({ strapi }: { strapi: Core.Strapi }) => {
     const provider = read(config, 'plugin::email.provider');
     if (provider !== undefined && !(typeof provider === 'string' && PACKAGE_RE.test(provider))) {
       throw new RequestError(400, '"plugin::email.provider" must be the name of a package');
+    }
+
+    const option = findProgramOption(read(config, 'plugin::email.providerOptions'));
+    if (option) {
+      throw new RequestError(
+        400,
+        `"config" can't change "${option}" in "plugin::email.providerOptions", because it can start a program on the server`
+      );
+    }
+    if (hasCode(read(config, 'admin.forgotPassword'))) {
+      throw new RequestError(
+        400,
+        '"admin.forgotPassword" can only have placeholders such as "<%= url %>", and no other code'
+      );
     }
   };
 

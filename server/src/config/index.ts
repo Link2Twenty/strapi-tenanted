@@ -77,6 +77,11 @@ export type PluginConfig = {
    * can't use a database.
    */
   pathsWithoutTenant: string[];
+  /**
+   * Names or addresses inside the network that tenants' webhooks, sign-in providers and files from a URL
+   * can use, such as "website". Without this, those only reach public addresses.
+   */
+  allowedPrivateHosts: string[];
 };
 
 // MySQL allows 32 characters in a user name, and a tenant's id can take up 24 of them. Hyphens are
@@ -88,6 +93,13 @@ const MIN_KEY_LENGTH = 32;
 const NAMESPACE_RE = /^(plugin|api)::[^.\s]+$/;
 const SERVICE_RE = /^(plugin|api)::[^.\s]+\.\S+$/;
 const PATH_RE = /^\/[^?#\s]*$/;
+
+/** Whether something is only a host, the way that it is in a URL */
+const isHost = (value: unknown): boolean =>
+  typeof value === 'string' &&
+  URL.canParse(`http://${value}`) &&
+  new URL(`http://${value}`).host === value.toLowerCase() &&
+  new URL(`http://${value}`).port === '';
 
 const config: Plugin.LoadedPlugin['config'] = {
   default: {
@@ -104,6 +116,7 @@ const config: Plugin.LoadedPlugin['config'] = {
     separateMemory: [],
     backgroundWork: {},
     pathsWithoutTenant: [],
+    allowedPrivateHosts: [],
   },
   validator(config) {
     if (validateHostnames(config.controlHostnames, '"controlHostnames"').length === 0) {
@@ -173,6 +186,12 @@ const config: Plugin.LoadedPlugin['config'] = {
       !pathsWithoutTenant.every((path) => typeof path === 'string' && PATH_RE.test(path))
     ) {
       throw new Error('"pathsWithoutTenant" must be a list of paths, such as "/health"');
+    }
+    const { allowedPrivateHosts } = config;
+    if (!Array.isArray(allowedPrivateHosts) || !allowedPrivateHosts.every(isHost)) {
+      throw new Error(
+        '"allowedPrivateHosts" must be a list of hostnames or IP addresses, without a protocol or port'
+      );
     }
     if (separateMemory.includes('plugin::strapi-tenanted')) {
       throw new Error('"separateMemory" can\'t have "plugin::strapi-tenanted" in it');

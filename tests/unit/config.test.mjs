@@ -48,6 +48,14 @@ describe('Config', () => {
     }
   });
 
+  it('checks the hosts that tenants can use inside the network', () => {
+    validate({ allowedPrivateHosts: ['website', '10.0.0.5', '[::1]', 'Web.internal'] });
+    for (const host of ['http://website', 'website:3000', 'website/', '10.0.0.0/8', '', 1]) {
+      assert.throws(() => validate({ allowedPrivateHosts: [host] }), /"allowedPrivateHosts" must/);
+    }
+    assert.throws(() => validate({ allowedPrivateHosts: 'website' }), /"allowedPrivateHosts" must/);
+  });
+
   it('checks the names of plugins that need separate memory', () => {
     validate({ separateMemory: ['plugin::memo', 'api::course'] });
     for (const separateMemory of ['plugin::memo', ['memo'], ['plugin::memo.settings'], [1], null]) {

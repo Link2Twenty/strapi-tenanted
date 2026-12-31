@@ -57,6 +57,8 @@ export const startPlayground = async ({ s3 = false, postgres = false, settings =
     PROVISIONER_PASSWORD: crypto.randomUUID(),
     CONTROL_HOSTNAMES: CONTROL_HOST,
     PUBLIC_URL: `https://${CONTROL_HOST}`,
+    // Where the tests receive webhooks. "localhost" is the same machine, but tenants can't use it
+    ALLOWED_PRIVATE_HOSTS: '127.0.0.1',
     INTERNAL_KEY,
     UPLOAD_PROVIDER: s3 ? 'aws-s3' : 'local',
     TENANTS_DIRECTORY: `.tmp/${prefix}tenants`,

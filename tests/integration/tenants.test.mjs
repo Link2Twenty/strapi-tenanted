@@ -330,6 +330,18 @@ describe('Managing tenants in the playground', () => {
       return { status: 302, token, cookie: response.cookie, user: me.json.data };
     };
 
+    it("only shows Strapi's diagnostics, which have the config in them, to the root user", async () => {
+      const path = '/admin/debug-dump';
+      const { token } = await app.loginAsNewAdmin('acme');
+      const refused = await app.request('acme', path, { token });
+      assert.equal(refused.status, 403);
+      assert.ok(!JSON.stringify(refused.json).includes(CONTROL_HOST));
+      assert.equal((await app.request('acme', path)).status, 401);
+
+      const root = await app.loginAsNewAdmin();
+      assert.equal((await app.requestControl(path, { token: root.token })).status, 200);
+    });
+
     it('does not let the first visitor become the root user, or a tenant admin', async () => {
       for (const host of [CONTROL_HOST, hostOf('acme')]) {
         for (const path of ['/admin/register-admin', '/ADMIN/Register-Admin/']) {

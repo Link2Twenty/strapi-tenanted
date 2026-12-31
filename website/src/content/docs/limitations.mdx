@@ -46,6 +46,21 @@ To find out if a plugin needs it, change one of its settings at one tenant, and 
 
 It doesn't help if a plugin remembers things outside its services, or prepares its services in `bootstrap`. So try it with two tenants before you rely on it.
 
+## What a tenant's admin can do
+
+In most Strapi projects, a Super Admin is someone you trust with the server. Here, it can be anyone at a customer. The plugin deals with these:
+
+- **Webhooks, sign-in providers and files from a URL** only reach public addresses. Otherwise a tenant could use your server to look around in your network. If they need something in it, add it to [`allowedPrivateHosts`](../settings/#inside-your-network). Your own code can still reach everything. If you set `server.proxy`, your proxy has to refuse these addresses for webhooks and files from a URL.
+- **Default headers of webhooks** from `config/server` are only sent for the control hostname, because a tenant could read them at an address of their own.
+- **Strapi's diagnostics** are only for the root user, because they have most of your `config` folder in them.
+- **A `domain` for the admin panel's cookies** stops Strapi from starting, because tenants could then use each other's sign-ins.
+
+These are up to you:
+
+- **Email.** With your email account, a tenant's admin can send any email to anyone, in your name. They can also see its server and user name, but not the password. Give tenants [an account of their own](../tenant-settings/) if you don't want that.
+- **Time and space.** Tenants share a processor core and a disk, and one of them can slow down or fill up the server for everyone. Give one that you don't trust [a process of their own](../running-it/#busy-tenants).
+- **Your network.** Still block what Strapi doesn't need, such as your cloud's metadata address, `169.254.169.254`.
+
 ## Things you can't change later
 
 - **The ID** of a tenant.
