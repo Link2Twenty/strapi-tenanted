@@ -4,7 +4,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
 import { withRoot } from '../../scripts/lib/mysql.mjs';
-import { hostOf, PASSWORD, startPlayground } from '../helpers/playground.mjs';
+import { findFreePort, hostOf, PASSWORD, startPlayground } from '../helpers/playground.mjs';
 
 const COURSE = 'api::course.course';
 const DAY = 24 * 60 * 60_000;
@@ -38,7 +38,8 @@ describe('Pausing and deleting tenants in the playground', () => {
   const getMe = (tenant, token) => app.request(tenant, '/api/users/me', { token });
 
   before(async () => {
-    app = await startPlayground();
+    // Setting up and migrating a tenant starts a second Strapi, which can't open the same port
+    app = await startPlayground({ settings: { OWN_PORT: String(await findFreePort()) } });
     await app.createTenants('acme', 'globex');
     await app.tenancy.run('acme', () =>
       app.strapi.documents(COURSE).create({ data: { title: 'Acme' }, status: 'published' })
@@ -47,6 +48,11 @@ describe('Pausing and deleting tenants in the playground', () => {
   });
 
   after(() => app?.stop());
+
+  it('are set up while a plugin has a port of its own open', async () => {
+    const response = await fetch(`http://127.0.0.1:${app.env.OWN_PORT}`);
+    assert.equal(await response.text(), 'open');
+  });
 
   it('pauses only the tenant that was asked for, and starts it again', async () => {
     const { token } = await app.loginAsNewAdmin('acme');

@@ -26,6 +26,14 @@ const cli = path.join(playground, 'node_modules/strapi-tenanted/bin/strapi-tenan
 
 export const hostOf = (tenant) => `${tenant}.example.test`;
 
+export const findFreePort = async () => {
+  const probe = http.createServer().listen(0, '127.0.0.1');
+  await new Promise((resolve) => probe.once('listening', resolve));
+  const { port } = probe.address();
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+};
+
 // Starts the playground on a random port with its own databases, and returns helpers for
 // testing it over HTTP. It has a root user and no tenants. Tests create those through the API.
 export const startPlayground = async ({ s3 = false, postgres = false, settings = {} } = {}) => {
@@ -309,11 +317,7 @@ export const startPlayground = async ({ s3 = false, postgres = false, settings =
     });
 
   const startServer = async (args, settings = {}) => {
-    const probe = http.createServer().listen(0, '127.0.0.1');
-    await new Promise((resolve) => probe.once('listening', resolve));
-    const { port } = probe.address();
-    await new Promise((resolve) => probe.close(resolve));
-
+    const port = await findFreePort();
     const child = spawn(process.execPath, args, {
       cwd: playground,
       env: { ...process.env, PORT: String(port), ...settings },

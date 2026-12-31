@@ -59,6 +59,27 @@ describe('Config', () => {
     );
   });
 
+  it('checks what background work can go on after a request', () => {
+    validate({ backgroundWork: { 'plugin::log.log': ['create'], 'api::shop.shop': ['sync'] } });
+    for (const backgroundWork of [
+      ['plugin::log.log'],
+      { 'plugin::log': ['create'] },
+      { 'plugin::log.log': 'create' },
+      { 'plugin::log.log': [] },
+      { 'plugin::log.log': [1] },
+      null,
+    ]) {
+      assert.throws(() => validate({ backgroundWork }), /"backgroundWork" must/);
+    }
+  });
+
+  it('checks the paths that are answered without a tenant', () => {
+    validate({ pathsWithoutTenant: ['/health', '/api/metrics'] });
+    for (const pathsWithoutTenant of ['/health', ['health'], ['/health?full'], ['/a b'], [1]]) {
+      assert.throws(() => validate({ pathsWithoutTenant }), /"pathsWithoutTenant" must/);
+    }
+  });
+
   it('always ends the sessions of the root user at tenants', () => {
     for (const rootSessionHours of [0, '4', Number.NaN]) {
       assert.throws(() => validate({ rootSessionHours }), /rootSessionHours/);

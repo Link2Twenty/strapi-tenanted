@@ -38,6 +38,14 @@ Do this after every update, also when no content type has changed. See [What to 
 
 Keep Strapi's own `/_health` for load balancers. It only says whether the process is running. Otherwise, a problem at one tenant would take the server away from the others.
 
+Kubernetes and some monitoring call a server by its IP address, which doesn't belong to a tenant, so they get a `404`. If a plugin has a path for them, such as `/health`, answer it for everyone:
+
+```ts
+pathsWithoutTenant: ['/health'],
+```
+
+Such a path can't use a database.
+
 ## Errors that nobody handles
 
 Node.js normally stops the whole process for these, and with it every tenant. The plugin logs which tenant it was, and then:

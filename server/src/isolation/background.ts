@@ -1,4 +1,5 @@
 import type { Core } from '@strapi/strapi';
+import type { PluginConfig } from '../config';
 import type { Tenancy } from '../services/tenancy';
 
 type Hook = () => unknown;
@@ -23,7 +24,8 @@ const LATE_EVENTS = ['admin.auth.error'];
 
 /**
  * Lets Strapi finish what it started for a tenant. The app's own code has to ask for that with `bind`,
- * because only its author knows whether it works for one tenant.
+ * because only its author knows whether it works for one tenant. For a plugin, whoever sets it up can say
+ * so with `backgroundWork`.
  */
 export const isolateBackgroundWork = (strapi: Core.Strapi, tenancy: Tenancy) => {
   const { db, eventHub } = strapi;
@@ -47,8 +49,11 @@ export const isolateBackgroundWork = (strapi: Core.Strapi, tenancy: Tenancy) => 
       ? tenancy.reopen(() => emit(...args))
       : tenancy.prolong(() => emit(...args))();
 
+  const findService = (uid: string) =>
+    strapi.service(uid as 'admin::auth') as unknown as Service | undefined;
+
   for (const [uid, methods] of Object.entries(STRAPI_BACKGROUND_WORK)) {
-    const service = strapi.service(uid as 'admin::auth') as unknown as Service | undefined;
+    const service = findService(uid);
     if (!service) continue;
     for (const name of methods) {
       if (typeof service[name] !== 'function') {
@@ -59,6 +64,21 @@ export const isolateBackgroundWork = (strapi: Core.Strapi, tenancy: Tenancy) => 
       }
       const method = service[name].bind(service);
       service[name] = (...args) => tenancy.prolong(() => method(...args))();
+    }
+  }
+
+  const { backgroundWork } = strapi.config.get<PluginConfig>('plugin::strapi-tenanted');
+  for (const [uid, methods] of Object.entries(backgroundWork)) {
+    const service = findService(uid);
+    for (const name of methods) {
+      if (typeof service?.[name] !== 'function') {
+        throw new Error(
+          `strapi-tenanted can't find "${name}" in "${uid}" from "backgroundWork" in this app`
+        );
+      }
+      const method = service[name].bind(service);
+      // The request can be over by the time that a plugin gets to this
+      service[name] = (...args) => tenancy.reopen(() => method(...args));
     }
   }
 };

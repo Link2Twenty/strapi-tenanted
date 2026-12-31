@@ -2,6 +2,7 @@
 // Brings tenants' databases up to date after a deploy.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import net from 'node:net';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -13,6 +14,15 @@ tenant that is running or paused.`;
 const appDir = process.cwd();
 const requireFromApp = createRequire(path.join(appDir, 'package.json'));
 const { compileStrapi, createStrapi } = requireFromApp('@strapi/strapi');
+
+// Plugins can open a port when Strapi starts, and always the same one. The server that is running usually
+// has that already, and an error about it would stop this process. Nobody needs to reach this one, so
+// it opens any other port, and only on this machine.
+const { listen } = net.Server.prototype;
+net.Server.prototype.listen = function listenAnywhere(...args) {
+  const callbacks = args.filter((arg) => typeof arg === 'function');
+  return listen.call(this, { port: 0, host: '127.0.0.1' }, ...callbacks);
+};
 
 // Like `strapi start`, this uses the last build, so it also works where the project is read-only
 const findDistDir = async () => {

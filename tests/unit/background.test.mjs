@@ -236,6 +236,76 @@ describe('Work after a request', () => {
   });
 });
 
+describe('Work of a plugin that nobody waits for', () => {
+  const createServices = () => ({
+    log: ({ strapi }) => {
+      const save = (title) =>
+        strapi.db.query('api::course.course').create({ data: { title }, select: ['title'] });
+      return { create: save, other: save };
+    },
+  });
+  const createPluginApp = (backgroundWork, options) =>
+    createApp({
+      modules: { 'plugin::log': { services: createServices() } },
+      backgroundWork,
+      ...options,
+    });
+
+  for (const separateMemory of [[], ['plugin::log']]) {
+    const suffix = separateMemory.length > 0 ? ', also with separate memory' : '';
+
+    it(`is finished if its method is in "backgroundWork"${suffix}`, async () => {
+      const app = await createPluginApp({ 'plugin::log.log': ['create'] }, { separateMemory });
+      try {
+        await Promise.all(['acme', 'globex'].map(app.migrate));
+        const service = app.strapi.service('plugin::log.log');
+        const results = [];
+        for (const id of ['acme', 'globex']) {
+          await app.request(hostOf(id), '/', async () => {
+            for (const name of ['create', 'other']) {
+              void sleep(5)
+                .then(() => service[name](`${name} at ${id}`))
+                .then(
+                  () => results.push('saved'),
+                  (error) => results.push(error.name)
+                );
+            }
+          });
+        }
+        await sleep(60);
+
+        assert.deepEqual(results.sort(), [
+          'TenantEndedError',
+          'TenantEndedError',
+          'saved',
+          'saved',
+        ]);
+        for (const id of ['acme', 'globex']) {
+          const courses = await app.tenancy.run(id, () => app.courses().findMany());
+          assert.deepEqual(
+            courses.map(({ title }) => title),
+            [`create at ${id}`]
+          );
+        }
+      } finally {
+        await app.stop();
+      }
+    });
+  }
+
+  it('has to exist, so that a typing mistake is noticed', async () => {
+    for (const [uid, name] of [
+      ['plugin::log.log', 'craete'],
+      ['plugin::log.lgo', 'create'],
+    ]) {
+      await assert.rejects(
+        createPluginApp({ [uid]: [name] }),
+        new RegExp(`can't find "${name}" in "${uid}" from "backgroundWork"`)
+      );
+    }
+  });
+});
+
 describe('Work that is still going when Strapi stops', () => {
   it('fails right away, because a closing database can keep it waiting for a minute', async () => {
     const app = await createApp();

@@ -17,7 +17,8 @@ export class TenantEndedError extends Error {
       `Refused to use ${tenantId ? `the tenant "${tenantId}"` : 'the control database'}, because the ` +
         'request or job that this code started in is over, so it could be working for another tenant by ' +
         'now. Wait for the work to finish, or wrap each piece of it in ' +
-        `strapi.service('plugin::strapi-tenanted.tenancy').bind(callback) when it is asked for.`
+        `strapi.service('plugin::strapi-tenanted.tenancy').bind(callback) when it is asked for. ` +
+        `If a plugin does this, "backgroundWork" in the config of strapi-tenanted can allow it.`
     );
     this.name = 'TenantEndedError';
   }

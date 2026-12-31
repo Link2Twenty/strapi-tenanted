@@ -297,8 +297,9 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
     },
 
     /**
-     * Runs a callback for the tenant of a request that can be over by now. Only for what Strapi is known to
-     * do that late: other code could have been started by one tenant, and be working for another.
+     * Runs a callback for the tenant of a request that can be over by now. Only for what Strapi, or a
+     * plugin in `backgroundWork`, is known to do that late: other code could have been started by one
+     * tenant, and be working for another.
      */
     reopen<T>(callback: () => T): T {
       const scope = getScope();

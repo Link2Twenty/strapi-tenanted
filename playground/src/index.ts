@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+
 import { seedControl, seedTenant } from './seed';
 
 // In this app, a tenant's first associated hostname is the one of their website.
@@ -15,8 +17,19 @@ const setWebsiteLinks = async (strapi, [hostname]: string[]) => {
   });
 };
 
+let ownServer: ReturnType<typeof createServer> | undefined;
+
 export default {
-  register() {},
+  // For the tests. Some plugins open a port of their own, always the same one
+  register() {
+    if (!process.env.OWN_PORT) return;
+    ownServer = createServer((_req, res) => res.end('open'));
+    ownServer.listen(Number(process.env.OWN_PORT), '127.0.0.1');
+  },
+
+  destroy() {
+    ownServer?.close();
+  },
 
   // Runs for the control database when Strapi starts, and for a tenant each time it is migrated or its
   // hostnames change

@@ -20,6 +20,7 @@ describe('Tenants on busy and on several servers', () => {
         MAX_CONNECTIONS: String(MAX_CONNECTIONS),
         // Every second
         RECORD_SCHEDULE: '* * * * * *',
+        PATHS_WITHOUT_TENANT: '/robots.txt',
       },
     });
     await app.createTenants(...TENANTS);
@@ -124,6 +125,13 @@ describe('Tenants on busy and on several servers', () => {
         .update({ where: { email: root.email }, data: { isActive: false } })
     );
     assert.deepEqual([await getStatus(ownPort), await getStatus()], [401, 401]);
+  });
+
+  it('answer the paths from the config for anyone, such as by IP address', async () => {
+    const getStatus = async (host, path) => (await app.requestHost(host, path)).status;
+    assert.equal(await getStatus('10.0.0.5:1337', '/robots.txt'), 200);
+    assert.equal(await getStatus('10.0.0.5:1337', '/api/topics'), 404);
+    assert.equal(await getStatus(hostOf('acme'), '/api/topics'), 200);
   });
 
   it('say which tenant has a problem', async () => {

@@ -46,7 +46,12 @@ describe("Tenants' own settings in the playground", () => {
     });
 
   before(async () => {
-    app = await startPlayground({ settings: { SEPARATE_MEMORY: 'api::course' } });
+    app = await startPlayground({
+      settings: {
+        SEPARATE_MEMORY: 'api::course',
+        BACKGROUND_WORK: JSON.stringify({ 'api::topic.topic': ['create'] }),
+      },
+    });
     await Promise.all([
       app.createTenant('acme', {
         config: {
@@ -212,6 +217,26 @@ describe("Tenants' own settings in the playground", () => {
         );
       assert.deepEqual(await titlesAt('acme'), []);
       assert.deepEqual(await titlesAt('globex'), ['Bound']);
+    });
+
+    it('is finished if it is in "backgroundWork"', async () => {
+      const service = app.strapi.service('api::topic.topic');
+      for (const tenant of ['acme', 'globex']) {
+        await app.handleRequest(tenant, () => {
+          void sleep(20).then(() => service.create({ data: { name: `Late at ${tenant}` } }));
+        });
+      }
+      for (const tenant of ['acme', 'globex']) {
+        const names = () =>
+          app.tenancy.run(tenant, async () =>
+            (await app.strapi.db.query('api::topic.topic').findMany()).map(({ name }) => name)
+          );
+        for (let tries = 0; (await names()).length === 0; tries += 1) {
+          assert.ok(tries < 100, `Nothing was saved at ${tenant}`);
+          await sleep(20);
+        }
+        assert.deepEqual(await names(), [`Late at ${tenant}`]);
+      }
     });
 
     it('is finished when Strapi started it', async () => {

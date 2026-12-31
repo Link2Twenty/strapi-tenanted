@@ -36,6 +36,21 @@ void bind(() => updateStatistics())();
 
 A bound function can run at any time. It doesn't take part in a transaction that is open where you call it.
 
+### Work of a plugin
+
+If a plugin doesn't wait for its own work, you can't change its code. The log then has a `TenantEndedError`, which says where it comes from. List the method that does the work, by service:
+
+```ts
+'strapi-tenanted': {
+  config: {
+    // ...
+    backgroundWork: { 'plugin::my-plugin.log': ['create'] },
+  },
+},
+```
+
+It can then finish for the tenant of the request that called it. **Don't list a method that works through a queue for everyone.** It could use the wrong tenant.
+
 ## Queues
 
 If your code shares one queue between requests, bind each job:
