@@ -563,6 +563,19 @@ void bind(() => updateStatistics())();
 
 A bound callback can run at any time. It doesn't take part in a transaction that is open where it is called.
 
+**If a plugin doesn't wait for its own work**, you can't change its code. The log then has an error about it, which says where it comes from. List the method that does the work in `backgroundWork`, by service:
+
+```typescript
+'strapi-tenanted': {
+  config: {
+    // ...
+    backgroundWork: { 'plugin::my-plugin.log': ['create'] },
+  },
+},
+```
+
+It can then finish for the tenant of the request that called it. **Don't list a method that works through a queue for everyone**, because it could use the wrong tenant.
+
 ### Plugins that remember things
 
 Some plugins read something from the database once, such as their settings, and remember it. Every tenant then gets the settings of whichever one came first. List such a plugin in `separateMemory`, and each tenant gets services and controllers of their own:
@@ -627,6 +640,7 @@ Then let your proxy send their `hostname` there. The process serves nobody else,
 - **The log** has the tenant in front of each line, such as `[acme] GET /api/courses (12 ms) 200`. If you log as JSON, it is also in `tenant`. Lines without one are about the control database or the whole server.
 - **`GET /api/strapi-tenanted/health`** looks at the database of every tenant, and answers with a `503` if one of them doesn't work. It says which one, and why. Let your monitoring call it every minute or so, with an API token that only allows `health`. The **Tenants** page shows the same.
 - **Keep Strapi's own `/_health` for load balancers.** It only says that the process is running, which is what they need. Otherwise a problem at one tenant would take the server away from the others.
+- **Other paths without a hostname**, such as `/health` from a plugin, get a 404 when something calls them by IP address, like Kubernetes does. List them in `pathsWithoutTenant` to answer them for everyone: `pathsWithoutTenant: ['/health']`. They can't use a database.
 
 ## What is missing
 

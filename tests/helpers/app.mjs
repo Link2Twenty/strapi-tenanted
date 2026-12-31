@@ -109,6 +109,8 @@ export const createApp = async ({
   futureFlags = [],
   serverUrl = 'https://root.example.test',
   separateMemory = [],
+  backgroundWork = {},
+  pathsWithoutTenant = [],
   // Services and controllers of other plugins, by namespace. They start in this order
   modules = {},
   plugins = ['strapi-tenanted', ...Object.keys(modules).map((name) => name.split('::')[1])],
@@ -162,6 +164,8 @@ export const createApp = async ({
       pool: { min: 0, max: 5 },
       maxConnections: 100,
       separateMemory,
+      backgroundWork,
+      pathsWithoutTenant,
       rootSessionHours: 4,
       keepDeletedForDays: 30,
     },
@@ -261,7 +265,7 @@ export const createApp = async ({
         services[name] ??= plugin.services[name]({ strapi });
         return services[name];
       }
-      return {
+      const ofStrapi = {
         'admin::encryption': encryption,
         'admin::auth': adminAuth,
         'admin::permission': {
@@ -275,7 +279,8 @@ export const createApp = async ({
           exists: async () => false,
           create: async (user) => invited.push({ tenant: services.tenancy.current().id, ...user }),
         },
-      }[uid];
+      };
+      return ofStrapi[uid] ?? registries.services.get(uid);
     },
   };
   const registries = {
@@ -373,7 +378,13 @@ export const createApp = async ({
   rootService.ensureSystemUser = async () => ({ id: 1 });
 
   strapi.sessionManager.defineOrigin('admin', { jwtSecret: 'admin-secret', algorithm: 'HS256' });
-  await plugin.bootstrap({ strapi });
+  try {
+    await plugin.bootstrap({ strapi });
+  } catch (error) {
+    await strapi.db.destroy();
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
   if (load) strapi.isLoaded = true;
 
   // Returns the status. Pass `headers` to add some, and `ctx` to look at the rest afterwards

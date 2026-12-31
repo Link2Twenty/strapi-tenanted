@@ -40,6 +40,31 @@ describe('Requests', () => {
     assert.ok(reached);
   });
 
+  it('answers the paths from the config on any hostname, but never with a database', async () => {
+    const other = await createApp({ pathsWithoutTenant: ['/health'] });
+    try {
+      for (const hostname of ['10.0.0.1', 'acme.example.test', 'root.example.test']) {
+        let reached = false;
+        await other.request(hostname, '/health', async () => {
+          reached = true;
+          assert.equal(other.tenancy.current(), undefined);
+          assert.equal(other.tenancy.isControl(), false);
+          await assert.rejects(async () => other.courses().count(), {
+            name: 'TenantRequiredError',
+          });
+        });
+        assert.ok(reached, hostname);
+      }
+      for (const path of ['/health/more', '/healthy', '/api/courses']) {
+        const next = () => assert.fail('The request was not stopped');
+        assert.equal(await other.request('10.0.0.1', path, next), 404, path);
+      }
+    } finally {
+      await other.stop();
+      globalThis.strapi = app.strapi;
+    }
+  });
+
   it('stops requests for a tenant until its tables match the app', async () => {
     const next = () => assert.fail('The request was not stopped');
     assert.equal(await app.request('globex.example.test', '/api/courses', next), 503);

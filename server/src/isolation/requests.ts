@@ -26,10 +26,13 @@ const isSame = (a: string, b: string) => crypto.timingSafeEqual(hash(a), hash(b)
 export const createTenantMiddleware = (
   strapi: Core.Strapi,
   tenancy: Tenancy,
-  internalKey?: string
+  { internalKey, pathsWithoutTenant }: Pick<PluginConfig, 'internalKey' | 'pathsWithoutTenant'>
 ): Middleware => {
+  const openPaths = new Set([HEALTH_CHECK_PATH, ...pathsWithoutTenant]);
+
   return async (ctx, next) => {
-    if (ctx.path === HEALTH_CHECK_PATH) return next();
+    // Without a tenant, and not in the control database either, so any query is refused
+    if (openPaths.has(ctx.path)) return next();
 
     const id = ctx.get(ID_HEADER);
     const host = ctx.get(HOST_HEADER);
@@ -76,7 +79,7 @@ export const createTenantMiddleware = (
 };
 
 export const isolateRequests = (strapi: Core.Strapi, tenancy: Tenancy) => {
-  const { internalKey } = strapi.config.get<PluginConfig>('plugin::strapi-tenanted');
+  const config = strapi.config.get<PluginConfig>('plugin::strapi-tenanted');
   // First in line, so that every other middleware already runs as the tenant
-  strapi.server.app.middleware.unshift(createTenantMiddleware(strapi, tenancy, internalKey));
+  strapi.server.app.middleware.unshift(createTenantMiddleware(strapi, tenancy, config));
 };

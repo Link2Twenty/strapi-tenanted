@@ -66,6 +66,17 @@ export type PluginConfig = {
    * get services of their own for each tenant.
    */
   separateMemory: string[];
+  /**
+   * Methods of services that a plugin calls without waiting for them, such as
+   * `{ 'plugin::my-plugin.log': ['create'] }`. They can finish after the request is over. Only for work
+   * that is for the tenant of that request, and not for a queue that everyone shares.
+   */
+  backgroundWork: Record<string, string[]>;
+  /**
+   * Answered on every hostname, and by IP address, such as "/health". They don't have a tenant, so they
+   * can't use a database.
+   */
+  pathsWithoutTenant: string[];
 };
 
 // MySQL allows 32 characters in a user name, and a tenant's id can take up 24 of them. Hyphens are
@@ -75,6 +86,8 @@ const DATABASE_PREFIX_RE = /^[a-z][a-z0-9-]{0,7}$/;
 const MIN_KEY_LENGTH = 32;
 
 const NAMESPACE_RE = /^(plugin|api)::[^.\s]+$/;
+const SERVICE_RE = /^(plugin|api)::[^.\s]+\.\S+$/;
+const PATH_RE = /^\/[^?#\s]*$/;
 
 const config: Plugin.LoadedPlugin['config'] = {
   default: {
@@ -89,6 +102,8 @@ const config: Plugin.LoadedPlugin['config'] = {
     // allows 100, so there one of the two has to change
     maxConnections: 100,
     separateMemory: [],
+    backgroundWork: {},
+    pathsWithoutTenant: [],
   },
   validator(config) {
     if (validateHostnames(config.controlHostnames, '"controlHostnames"').length === 0) {
@@ -139,6 +154,25 @@ const config: Plugin.LoadedPlugin['config'] = {
       !separateMemory.every((name) => typeof name === 'string' && NAMESPACE_RE.test(name))
     ) {
       throw new Error('"separateMemory" must be a list of names such as "plugin::my-plugin"');
+    }
+    const { backgroundWork, pathsWithoutTenant } = config;
+    const isMethodList = (value: unknown) =>
+      Array.isArray(value) && value.length > 0 && value.every((name) => typeof name === 'string');
+    if (
+      !isRecord(backgroundWork) ||
+      !Object.entries(backgroundWork).every(
+        ([uid, methods]) => SERVICE_RE.test(uid) && isMethodList(methods)
+      )
+    ) {
+      throw new Error(
+        `"backgroundWork" must have lists of methods for each service, such as { 'plugin::my-plugin.log': ['create'] }`
+      );
+    }
+    if (
+      !Array.isArray(pathsWithoutTenant) ||
+      !pathsWithoutTenant.every((path) => typeof path === 'string' && PATH_RE.test(path))
+    ) {
+      throw new Error('"pathsWithoutTenant" must be a list of paths, such as "/health"');
     }
     if (separateMemory.includes('plugin::strapi-tenanted')) {
       throw new Error('"separateMemory" can\'t have "plugin::strapi-tenanted" in it');

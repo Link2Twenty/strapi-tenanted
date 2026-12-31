@@ -114,6 +114,8 @@ export default ({ env }) => {
         },
         maxConnections: env.int('MAX_CONNECTIONS', 100),
         separateMemory: env.array('SEPARATE_MEMORY', []),
+        backgroundWork: env.json('BACKGROUND_WORK', {}),
+        pathsWithoutTenant: env.array('PATHS_WITHOUT_TENANT', []),
         uploads: {
           directory: env('TENANTS_DIRECTORY', 'tenants'),
           ...s3?.uploads,
