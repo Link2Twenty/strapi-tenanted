@@ -49,3 +49,5 @@ The plugin replaces parts of Strapi that aren't meant to be replaced. Run its te
 ## Databases
 
 The plugin can only create databases in MySQL. With another database, you have to create one for each tenant yourself, and send how to [connect to it](../creating-tenants/#fields).
+
+With Postgres, `config/database` can also have a `connectionString`, such as from `DATABASE_URL`. A tenant's own settings replace the ones in it.

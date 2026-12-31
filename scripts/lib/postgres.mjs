@@ -10,13 +10,13 @@ export const server = { host: '127.0.0.1', port: 5433 };
 export const startPostgres = () =>
   run('docker', ['compose', 'up', '--detach', '--wait', '--quiet-pull', 'postgres'], { cwd: root });
 
-const withRoot = async (callback) => {
+const withRoot = async (callback, database = 'postgres') => {
   const { Client } = createRequire(path.join(playground, 'package.json'))('pg');
   const client = new Client({
     ...server,
     user: 'postgres',
     password: 'playground',
-    database: 'postgres',
+    database,
   });
   await client.connect();
   try {
@@ -36,6 +36,10 @@ export const createPostgresDatabase = (name, password = crypto.randomUUID()) =>
     await client.query(`REVOKE CONNECT ON DATABASE ${id} FROM PUBLIC`);
     return { ...server, database: name, user: name, password };
   });
+
+/** Reads a database directly. Returns a list of rows */
+export const queryPostgres = (database, sql) =>
+  withRoot(async (client) => (await client.query(sql)).rows, database);
 
 /** Creates the control database */
 export const preparePostgres = (env) =>

@@ -188,14 +188,15 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
     const rows: TenantRow[] = await tenants().findMany({
       where: { tenantId: { $ne: id }, connection: { $notNull: true } },
     });
-    // With another name, it can't be the same one, so there is no need to ask those servers
-    const others = [{}]
-      .concat(rows.map((row) => decryptJson<Record<string, unknown>>(strapi, row.connection!)))
-      .filter((other) => nameOf(other) === nameOf(connection));
+    // With another name, it can't be the same one, so there is no need to ask those servers. Always ask
+    // about the control database: a setting that wins from the tenant's own would lead there.
+    const others = rows
+      .map((row) => decryptJson<Record<string, unknown>>(strapi, row.connection!))
+      .filter((other) => nameOf(other) === nameOf(connection))
+      .concat({});
 
     const described = describeDatabase(complete(connection));
     if (others.some((other) => describeDatabase(complete(other)) === described)) refuse();
-    if (others.length === 0) return;
 
     const identity = await databases.identify(connection);
     const identities = await Promise.all(

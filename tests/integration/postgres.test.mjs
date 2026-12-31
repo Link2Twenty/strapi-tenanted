@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 
-import { createPostgresDatabase } from '../../scripts/lib/postgres.mjs';
+import { createPostgresDatabase, queryPostgres } from '../../scripts/lib/postgres.mjs';
 import { hostOf, startPlayground } from '../helpers/playground.mjs';
 
 const COURSE = 'api::course.course';
+
+// The control database is in DATABASE_URL here, which the driver prefers over any other setting
 
 describe('Tenants with a Postgres database of their own', () => {
   let app;
@@ -39,6 +41,15 @@ describe('Tenants with a Postgres database of their own', () => {
         );
       })
     );
+
+    // In Postgres directly, so a mistake in the plugin can't hide itself
+    const titlesIn = async (id) =>
+      (await queryPostgres(app.databaseOf(id), 'SELECT DISTINCT title FROM courses')).map(
+        ({ title }) => title
+      );
+    assert.deepEqual(await titlesIn('acme'), ['acme']);
+    assert.deepEqual(await titlesIn('globex'), ['globex']);
+    assert.deepEqual(await titlesIn('root'), []);
   });
 
   it("can't use a database that is already used, whatever its address looks like", async () => {

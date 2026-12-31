@@ -1,8 +1,12 @@
+// The tests also use Postgres, for tenants who bring their own database
+const client = process.env.DATABASE_CLIENT ?? 'mysql';
+
 export default ({ env }) => ({
   connection: {
-    // The tests also use Postgres, for tenants who bring their own database
-    client: env('DATABASE_CLIENT', 'mysql'),
+    client,
     connection: {
+      // Like in Strapi's own template. It wins from the settings below
+      ...(client === 'postgres' && { connectionString: env('DATABASE_URL') }),
       host: env('DATABASE_HOST', '127.0.0.1'),
       port: env.int('DATABASE_PORT', 3307),
       database: env('DATABASE_NAME'),
