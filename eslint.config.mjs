@@ -32,16 +32,21 @@ export default defineConfig([
     files: [
       'server/**/*.ts',
       'playground/**/*.ts',
-      'bin/**/*.mjs',
-      'scripts/**/*.mjs',
-      'tests/**/*.mjs',
-      '*.mjs',
+      'cli/**/*.mts',
+      'scripts/**/*.mts',
+      'tests/**/*.mts',
+      '*.{mjs,ts}',
     ],
     languageOptions: { globals: globals.node },
   },
   {
+    // They look at answers and stand-ins, where a type would only repeat what the test checks
+    files: ['tests/**/*.mts'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
+  {
     // The screenshot script also runs code in the browser
-    files: ['website/**/*.mjs'],
+    files: ['website/**/*.ts'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 ]);

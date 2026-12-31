@@ -38,43 +38,44 @@
     }
   },
   "bin": {
-    "strapi-tenanted": "bin/strapi-tenanted.mjs"
+    "strapi-tenanted": "dist/cli/strapi-tenanted.mjs"
   },
   "files": [
-    "bin",
     "dist"
   ],
   "engines": {
     "node": ">=22.0.0 <=26.x.x"
   },
   "scripts": {
-    "build": "strapi-plugin build",
-    "dev": "node scripts/dev.mjs",
+    "build": "strapi-plugin build && npm run build:cli",
+    "build:cli": "tsc -p cli",
+    "dev": "node scripts/dev.mts",
     "watch": "strapi-plugin watch",
     "verify": "strapi-plugin verify",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "test:ts": "npm run test:ts:front && npm run test:ts:back",
+    "test:ts": "npm run test:ts:front && npm run test:ts:back && npm run test:ts:rest",
     "test:ts:front": "tsc --noEmit -p admin/tsconfig.json",
     "test:ts:back": "tsc --noEmit -p server/tsconfig.json",
-    "pretest": "node scripts/prepare-tests.mjs",
-    "test": "node --test --test-timeout=30000 \"tests/unit/*.test.mjs\"",
-    "pretest:integration": "node scripts/prepare-tests.mjs --playground",
-    "test:integration": "node --test --test-concurrency=4 --test-timeout=180000 \"tests/integration/*.test.mjs\"",
-    "pretest:e2e": "node scripts/prepare-tests.mjs --playground && playwright install chromium && npm run playground:build",
+    "test:ts:rest": "tsc -p . && tsc --noEmit -p cli",
+    "pretest": "node scripts/prepare-tests.mts",
+    "test": "node --test --test-timeout=30000 \"tests/unit/*.test.mts\"",
+    "pretest:integration": "node scripts/prepare-tests.mts --playground",
+    "test:integration": "node --test --test-concurrency=4 --test-timeout=180000 \"tests/integration/*.test.mts\"",
+    "pretest:e2e": "node scripts/prepare-tests.mts --playground && playwright install chromium && npm run playground:build",
     "test:e2e": "playwright test",
     "check": "npm run format:check && npm run lint && npm run test:ts && npm test && npm run test:integration && npm run verify",
     "mysql:start": "docker compose up --detach --wait mysql",
     "mysql:stop": "docker compose stop",
-    "playground:link": "node scripts/link-playground.mjs",
+    "playground:link": "node scripts/link-playground.mts",
     "playground:build": "npm --prefix playground run build",
     "playground:migrate": "npm --prefix playground run migrate",
-    "playground:reset": "node scripts/reset-playground.mjs",
+    "playground:reset": "node scripts/reset-playground.mts",
     "website": "npm --prefix website run dev",
     "website:build": "npm --prefix website run build",
-    "prewebsite:screenshots": "node scripts/prepare-tests.mjs --playground && playwright install chromium && npm run playground:build",
-    "website:screenshots": "node website/scripts/screenshots.mjs"
+    "prewebsite:screenshots": "node scripts/prepare-tests.mts --playground && playwright install chromium && npm run playground:build",
+    "website:screenshots": "node website/scripts/screenshots.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

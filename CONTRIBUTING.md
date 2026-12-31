@@ -4,7 +4,7 @@ You don't have to write code to help. Trying the plugin in your own project and 
 
 ## Change something
 
-You need Node.js 22 or 24, and Docker.
+You need Node.js 24, or 22.18 or later, and Docker.
 
 ```bash
 npm install
