@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { after, before, describe, it } from 'node:test';
 
 import { createApp } from '../helpers/app.mjs';
@@ -116,6 +117,39 @@ describe('Database', () => {
     await late;
   });
 
+  describe('settings, for code that connects by itself', () => {
+    const read = () => app.strapi.db.config.connection.connection.filename;
+
+    it("are the current tenant's", () => {
+      for (const id of ['acme', 'globex']) {
+        assert.equal(app.tenancy.run(id, read), app.connectionOf(id).filename);
+      }
+      assert.equal(app.tenancy.runInControlDatabase(read), app.connectionOf('control').filename);
+    });
+
+    it('are refused where a query would be', async () => {
+      assert.throws(read, /outside a tenant/);
+
+      let readLater;
+      await app.tenancy.run('acme', async () => {
+        readLater = AsyncLocalStorage.bind(read);
+      });
+      assert.throws(readLater, /is over/);
+    });
+
+    it('still say which kind of database it is, anywhere', () => {
+      assert.equal(app.strapi.db.config.connection.client, 'sqlite');
+    });
+
+    it('are given back when Strapi stops', async () => {
+      const other = await createApp();
+      const { connection } = other.strapi.db.config;
+      await other.stop();
+      assert.equal(connection.connection.filename, other.connectionOf('control').filename);
+      globalThis.strapi = app.strapi;
+    });
+  });
+
   it('refuses an unknown tenant', () => {
     assert.throws(() => app.tenancy.run('initech', () => {}), /no tenant with the id/);
   });
@@ -151,6 +185,10 @@ describe('Database while Strapi starts', () => {
 
     await app.courses().create({ data: { title: 'Acme' } });
     assert.equal(app.tenancy.current().id, 'acme');
+    assert.equal(
+      app.strapi.db.config.connection.connection.filename,
+      app.connectionOf('acme').filename
+    );
     assert.equal(await app.tenancy.run('acme', () => app.courses().count()), 1);
     assert.throws(() => app.tenancy.run('globex', () => {}), /only works on the tenant "acme"/);
     // The root user can still sign in to it, which needs the control database

@@ -9,11 +9,11 @@ Strapi was made for one project with one database. This plugin changes that from
 
 The plugin's tests cover most of Strapi's own features. They don't cover other plugins, and these kinds need care:
 
-| Kind of plugin | What goes wrong                                                                                               | What to do                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| **Backups**    | Plugins that ask Strapi for its database only find the control database, so there is no backup of any tenant. | Back up the whole database server, and your tenants' files.               |
-| **Caching**    | Plugins that store answers by path, such as `/api/courses`, give one tenant's content to the others.          | Add the tenant to the cache key, or cache in front of Strapi by hostname. |
-| **Queues**     | Some libraries run a job as whichever tenant used the queue before.                                           | See [Working with tenants in code](../your-code/#queues).                 |
+| Kind of plugin | What goes wrong                                                                                                                                  | What to do                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| **Backups**    | Plugins that run on a schedule back up every tenant, but not the control database. The names of the files may not say which tenant they are for. | Back up the control database as well, or the whole database server, and your tenants' files. |
+| **Caching**    | Plugins that store answers by path, such as `/api/courses`, give one tenant's content to the others.                                             | Add the tenant to the cache key, or cache in front of Strapi by hostname.                    |
+| **Queues**     | Some libraries run a job as whichever tenant used the queue before.                                                                              | See [Working with tenants in code](../your-code/#queues).                                    |
 
 We saw the first one with `strapi-plugin-backup` 2.0.3, and the second with `strapi-cache` 1.13.2. Both work as they should in a project with one database.
 

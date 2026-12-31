@@ -13,7 +13,7 @@ export const deriveSecret = (secret: string, tenantUid: string): string =>
   crypto.createHmac('sha256', secret).update(`strapi-tenanted:${tenantUid}`).digest('hex');
 
 /**
- * Gives each tenant its own token secrets, worked out from the ones in the config.
+ * Gives each tenant its own secrets for tokens and cookies, worked out from the ones in the config.
  *
  * User IDs start at 1 in every database. With a shared secret, the token of user 5 at one tenant
  * would sign them in as user 5 at every other tenant. The same goes for a new tenant that gets the id
@@ -35,6 +35,19 @@ export const isolateSecrets = (strapi: Core.Strapi, tenancy: Tenancy, overrides:
     if (name !== USERS_JWT_SECRET) return value;
     const tenant = tenancy.current();
     return tenant && overrides.get(tenant, name) ? value : forCurrentTenant(value);
+  });
+
+  // Koa signs cookies with these. A session is a cookie with everything that it remembers in it, so with
+  // shared keys, someone who signed in at one tenant would be signed in at the others as well.
+  const { app } = strapi.server;
+  let { keys } = app;
+  Object.defineProperty(app, 'keys', {
+    configurable: true,
+    enumerable: true,
+    get: () => (Array.isArray(keys) ? keys.map(forCurrentTenant) : keys),
+    set: (value: typeof keys) => {
+      keys = value;
+    },
   });
 
   // The session manager is given its secret once, at startup, so look the tenant up when it is read

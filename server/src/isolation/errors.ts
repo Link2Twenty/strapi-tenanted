@@ -58,11 +58,14 @@ export const handleErrors = (strapi: Core.Strapi, tenancy: Tenancy): (() => void
     strapi.log.error(
       `[strapi-tenanted] Nothing caught this error, so this server stops when it has finished the requests that are open: ${describe(error)}`
     );
+    // This closes the server before it returns. Someone who gets the answer below can't connect any more
+    // then. Otherwise a new connection could still be accepted, and be cut off a moment later.
+    if (!isStopping) {
+      isStopping = true;
+      void runDetached(stop);
+    }
     // Whatever was going to answer this one is gone
     tenancy.abandonRequest();
-    if (isStopping) return;
-    isStopping = true;
-    void runDetached(stop);
   };
 
   process.on('unhandledRejection', onRejection);

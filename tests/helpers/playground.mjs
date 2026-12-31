@@ -349,13 +349,14 @@ export const startPlayground = async ({ s3 = false, postgres = false, settings =
     startupErrors: [...errors],
     logged,
     /** Handles a request to a tenant with a callback, in the context that the app's own code has */
-    handleRequest: async (tenant, callback) => {
+    handleRequest: async (tenant, callback, options) => {
       handleInTenant = async (ctx) => {
         await callback(ctx);
         ctx.status = 204;
       };
-      const { status } = await request(tenant, '/test-in-tenant');
-      assert.equal(status, 204);
+      const response = await request(tenant, '/test-in-tenant', options);
+      assert.equal(response.status, 204);
+      return response;
     },
     stop,
     migrate: (...ids) =>

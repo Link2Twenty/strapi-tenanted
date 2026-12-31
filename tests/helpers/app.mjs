@@ -205,7 +205,7 @@ export const createApp = async ({
       return this.config.get('dirs');
     },
     server: {
-      app: { middleware },
+      app: { middleware, keys: ['key-a', 'key-b'] },
       httpServer: Object.assign(new EventEmitter(), { listening: load }),
       use: (handler) => middleware.push(handler),
     },

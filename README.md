@@ -25,6 +25,7 @@ These would still mix tenants up, so the plugin deals with each one:
 | What               | The problem                                                                                 | What the plugin does                                                                          |
 | ------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Logins             | With one shared secret, user 5's token at one tenant works for user 5 at another            | Gives each tenant its own secrets, worked out from yours                                      |
+| Sessions           | Strapi signs their cookies with the same keys, so one from a tenant works at the others     | Signs them with different keys for each tenant                                                |
 | Login limits       | Strapi counts attempts in one list, so attempts at one tenant lock people out of the others | Counts them for each tenant                                                                   |
 | First admin user   | The first visitor of an empty admin panel becomes its super admin                           | Turns that page off                                                                           |
 | Webhooks           | Strapi keeps one list in memory, so a tenant's content goes to everyone's URLs              | Reads the tenant's webhooks from its database for each event                                  |
@@ -34,6 +35,7 @@ These would still mix tenants up, so the plugin deals with each one:
 | Public folder      | Every hostname serves the same files                                                        | Looks in the tenant's own public folder first                                                 |
 | Outdated databases | A tenant's tables might not match the app yet                                               | Answers with a 503 until the tenant is migrated                                               |
 | Settings           | Every tenant uses the same config folder                                                    | Lets a tenant have [settings of their own](#settings-of-their-own)                            |
+| Database settings  | Code that connects by itself, such as for a backup, finds the control database              | Gives it the current tenant's settings                                                        |
 | Background work    | A timer or queue keeps the tenant of the request that happened to start it                  | Refuses to use a tenant after its request is over                                             |
 | Data transfer      | Lifecycle hooks stop for everyone while one tenant is connected                             | [Turns it off](#moving-content-with-strapis-own-commands), except in a process for one tenant |
 | Everything else    | Some code might not know which tenant it is for                                             | Refuses the query. It never falls back to another database                                    |

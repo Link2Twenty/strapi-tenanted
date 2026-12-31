@@ -21,23 +21,24 @@ A request to a control hostname works the same way, with the control database. A
 
 Strapi keeps some things in memory, or in one place for the whole app. Each file in [`server/src/isolation`](https://github.com/Link2Twenty/strapi-tenanted/tree/main/server/src/isolation) deals with one of them:
 
-| File               | What it does                                                                                                                                            |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `secrets.ts`       | Gives each tenant token secrets of their own, derived from yours. User IDs start at 1 in every database, so shared ones would let user 5 in everywhere. |
-| `rate-limits.ts`   | Counts attempts to sign in for each tenant. Strapi has one list, so attempts at one tenant would lock people out of the others.                         |
-| `config.ts`        | Puts a tenant's [own settings](../../tenant-settings/) on top of the shared ones.                                                                       |
-| `addresses.ts`     | Puts the tenant's hostname in links.                                                                                                                    |
-| `files.ts`         | Gives each tenant their own public folder, icon and upload provider.                                                                                    |
-| `email.ts`         | Gives a tenant with email settings their own provider.                                                                                                  |
-| `webhooks.ts`      | Reads the webhooks of a tenant, or of the control hostname, from their database for each event. Strapi keeps one list in memory.                        |
-| `cron.ts`          | Runs scheduled jobs for every tenant, except the one that looks up Strapi's license.                                                                    |
-| `background.ts`    | Lets Strapi finish what it starts without waiting for it, such as an email for a new password or a failed login in the audit log.                       |
-| `transfer.ts`      | Turns `strapi transfer` off, because it stops lifecycle hooks for everyone.                                                                             |
-| `custom-order.ts`  | Refuses to start with Strapi's experimental custom order of entries, which keeps its settings in memory.                                                |
-| `first-admin.ts`   | Turns off the page that makes the first visitor a Super Admin.                                                                                          |
-| `root-sessions.ts` | Checks that a root user may still be at a tenant.                                                                                                       |
-| `errors.ts`        | Keeps an error that nobody handled from cutting every tenant off.                                                                                       |
-| `logs.ts`          | Puts the tenant in front of each line in the log.                                                                                                       |
+| File               | What it does                                                                                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database.ts`      | Sends every query to the tenant's database. Code that connects by itself, such as for a backup, gets the tenant's settings as well.                                              |
+| `secrets.ts`       | Gives each tenant secrets of their own for tokens and session cookies, derived from yours. User IDs start at 1 in every database, so shared ones would let user 5 in everywhere. |
+| `rate-limits.ts`   | Counts attempts to sign in for each tenant. Strapi has one list, so attempts at one tenant would lock people out of the others.                                                  |
+| `config.ts`        | Puts a tenant's [own settings](../../tenant-settings/) on top of the shared ones.                                                                                                |
+| `addresses.ts`     | Puts the tenant's hostname in links.                                                                                                                                             |
+| `files.ts`         | Gives each tenant their own public folder, icon and upload provider.                                                                                                             |
+| `email.ts`         | Gives a tenant with email settings their own provider.                                                                                                                           |
+| `webhooks.ts`      | Reads the webhooks of a tenant, or of the control hostname, from their database for each event. Strapi keeps one list in memory.                                                 |
+| `cron.ts`          | Runs scheduled jobs for every tenant, except the one that looks up Strapi's license.                                                                                             |
+| `background.ts`    | Lets Strapi finish what it starts without waiting for it, such as an email for a new password or a failed login in the audit log.                                                |
+| `transfer.ts`      | Turns `strapi transfer` off, because it stops lifecycle hooks for everyone.                                                                                                      |
+| `custom-order.ts`  | Refuses to start with Strapi's experimental custom order of entries, which keeps its settings in memory.                                                                         |
+| `first-admin.ts`   | Turns off the page that makes the first visitor a Super Admin.                                                                                                                   |
+| `root-sessions.ts` | Checks that a root user may still be at a tenant.                                                                                                                                |
+| `errors.ts`        | Keeps an error that nobody handled from cutting every tenant off.                                                                                                                |
+| `logs.ts`          | Puts the tenant in front of each line in the log.                                                                                                                                |
 
 ## Setting up a tenant
 
