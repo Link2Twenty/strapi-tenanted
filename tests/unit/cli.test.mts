@@ -46,7 +46,7 @@ describe('The command, outside a Strapi project', () => {
   it('still shows the help, and what is wrong with an option', () => {
     const help = run(empty, '--help');
     assert.equal(help.status, 0, help.stderr);
-    assert.match(help.stdout, /^Usage: strapi-tenanted migrate/);
+    assert.match(help.stdout, /^Usage: strapi-tenanted <command>.*^init$.*^migrate /ms);
 
     const { status, stderr } = run(empty, 'migrate', '--concurency', '2');
     assert.equal(status, 1);

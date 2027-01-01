@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Prepare the database, install Strapi Tenanted, create the root user and add your first tenant.
+description: Install Strapi Tenanted, set it up with one command and add your first tenant.
 ---
 
 <Note type="warning">
@@ -19,7 +19,73 @@ These words come up all the time:
 - The **control hostname** is where you manage tenants, such as `root.example.com`. It has an admin panel too, but none of your customers' content.
 - The **root user** is someone who signs in there. They can open every tenant.
 
-## Prepare the database
+## Set it up
+
+You need a Strapi project whose `config/database.ts` uses MySQL or Postgres, and the password of a database user that can create others, such as `root` or `postgres`. Then run this in your project:
+
+```bash
+npm install strapi-tenanted
+npx strapi-tenanted init
+```
+
+It asks what it needs to know, and then:
+
+- creates the control database, and a user that can only open that one
+- creates the user that makes a database for each new tenant
+- saves the settings in `.env`, where the plugin finds them
+- lets you create the root user
+
+If something goes wrong, it puts everything back. Nobody can create the root user in the browser, because the first visitor would then get access to every tenant.
+
+Start Strapi with `npm run develop`, and sign in at the address that it gave you, such as `http://root.localhost:1337/admin`.
+
+<Note>
+
+`.env` now has the encryption key for the tenants' database passwords. **If you lose the key, you lose access to their databases**, so keep a copy somewhere safe.
+
+</Note>
+
+To do these steps yourself, for example because someone else manages the database, see [By hand](#by-hand).
+
+## Create your first tenant
+
+1. Go to **Tenants** and click **Create a tenant**.
+2. Fill in an ID, the hostname for their Strapi and their first admin user.
+3. Send the admin user the link that you get. They can use it as soon as the tenant is **Ready**, which takes a few seconds.
+
+<Screenshot
+  name="tenants"
+  alt="The Tenants page with four tenants, and buttons to open, edit, pause, delete and restore them"
+/>
+
+The tenant's hostname needs a DNS record and a certificate, like any other website. [Creating tenants](../creating-tenants/) explains every field, and how to do this from a script.
+
+## Before you go live
+
+- **Set the project up on the server too**, with `init` or [by hand](#by-hand). If your host has its own page for environment variables, run `init` somewhere else with the same database server, and copy what it adds to `.env`.
+- **Set `url`** in `config/server.ts` to the public address of the control hostname, such as `https://root.example.com`. Links to tenants use its protocol and port.
+- **Set `NODE_ENV=production`.** Otherwise Strapi runs in development mode, and its sign-in cookies aren't marked as secure.
+- **Only let your own network or VPN open the control hostname.**
+- **Check the number of database connections.** Postgres only allows 100 by default, which the tenants can use up on their own. See [Database connections](../running-it/#database-connections).
+- **Put the plugin first** in `config/plugins.ts`, with `'strapi-tenanted': { enabled: true }`, if you want to [turn other plugins off](../tenant-settings/#turn-a-plugin-off) for some tenants.
+- **Choose [where files go](../files/#in-s3-or-with-another-provider)** if you don't use Strapi's default storage. Strapi doesn't start until you have.
+
+## Behind a proxy
+
+The proxy has to pass on the original `Host` header, because that decides which tenant a request is for.
+
+If your proxy takes care of HTTPS, also set `proxy: { koa: true }` in `config/server.ts`. Strapi then knows that a visitor uses HTTPS, which it needs for secure cookies. It also believes the `X-Forwarded-Host` header, so:
+
+- the proxy has to replace every `X-Forwarded` header that a visitor sends
+- nobody should be able to reach Strapi without going through the proxy
+
+If other containers call Strapi directly, read [Inside your own network](../your-network/).
+
+## By hand
+
+This is what `npx strapi-tenanted init` does for you.
+
+### Prepare the database
 
 Strapi needs two database users: one for the control database, and one that can create a database for each new tenant.
 
@@ -49,13 +115,11 @@ GRANT CONNECT ON DATABASE control TO provisioner;
 
 In both, the second user may also be able to change other users on the server, so don't share the server with unrelated apps.
 
-Postgres only allows 100 connections by default, which the tenants can use up on their own. Read [Database connections](../running-it/#database-connections) before you go live.
-
 Then set up `config/database.ts` to use the control database, like the database of any Strapi project.
 
 With MySQL 8, signing in without SSL fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. If MySQL is on another machine, set `ssl` there. If it's on the same one, add `allowPublicKeyRetrieval: true` next to the password.
 
-## Install the plugin
+### Turn the plugin on
 
 1. Run this in your Strapi project:
 
@@ -84,13 +148,9 @@ With MySQL 8, signing in without SSL fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWE
 
    The [other settings](../settings/) are optional.
 
-3. Set `url` in `config/server.ts` to the public address of the control hostname, such as `https://root.example.com`. Links to tenants use its protocol and port.
+3. Check that `config/admin.ts` has an encryption key at `secrets.encryptionKey`. New Strapi projects usually do, and Strapi doesn't start without one.
 
-4. Check that `config/admin.ts` has an encryption key at `secrets.encryptionKey`. New Strapi projects usually do, and Strapi doesn't start without one. Tenants' database passwords are encrypted with it, so **if you lose the key, you lose access to their databases**.
-
-5. If you don't use Strapi's default storage, choose [where files go](../files/#in-s3-or-with-another-provider). Strapi doesn't start until you have.
-
-## Create the root user
+### Create the root user
 
 Build the project, and create the first user of the control database:
 
@@ -99,33 +159,3 @@ npm run build
 STRAPI_TENANT=control npx strapi admin:create-user
 npm run start
 ```
-
-Nobody can do this in the browser. Otherwise, the first visitor would get access to every tenant.
-
-On a real server, set `NODE_ENV=production`. Otherwise Strapi runs in development mode, and its sign-in cookies aren't marked as secure.
-
-Point the control hostname at Strapi, and only let your own network or VPN open it. Then sign in at `https://root.example.com/admin`.
-
-## Create your first tenant
-
-1. Go to **Tenants** and click **Create a tenant**.
-2. Fill in an ID, the hostname for their Strapi and their first admin user.
-3. Send the admin user the link that you get. They can use it as soon as the tenant is **Ready**, which takes a few seconds.
-
-<Screenshot
-  name="tenants"
-  alt="The Tenants page with four tenants, and buttons to open, edit, pause, delete and restore them"
-/>
-
-The tenant's hostname needs a DNS record and a certificate, like any other website. [Creating tenants](../creating-tenants/) explains every field, and how to do this from a script.
-
-## Behind a proxy
-
-The proxy has to pass on the original `Host` header, because that decides which tenant a request is for.
-
-If your proxy takes care of HTTPS, also set `proxy: { koa: true }` in `config/server.ts`. Strapi then knows that a visitor uses HTTPS, which it needs for secure cookies. It also believes the `X-Forwarded-Host` header, so:
-
-- the proxy has to replace every `X-Forwarded` header that a visitor sends
-- nobody should be able to reach Strapi without going through the proxy
-
-If other containers call Strapi directly, read [Inside your own network](../your-network/).

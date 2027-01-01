@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 
+import { playground } from '../../scripts/lib/playground.mts';
 import { plugin } from '../helpers/plugin.mts';
 import type { PluginConfig } from '../../server/src/config/index.ts';
 
+// Strapi's own way to read settings from the environment
+const { env } = createRequire(path.join(playground, 'package.json'))('@strapi/utils');
+const readDefaults = () =>
+  (plugin.config.default as (context: { env: unknown }) => PluginConfig)({ env });
+
 const validate = (overrides?: object) =>
   plugin.config.validator({
-    ...plugin.config.default,
+    ...readDefaults(),
     controlHostnames: ['root.example.test'],
     ...overrides,
   });
@@ -17,6 +25,29 @@ describe('Config', () => {
     assert.throws(() => validate({ controlHostnames: [] }), /at least one hostname/);
     assert.throws(() => validate({ controlHostnames: undefined }), /a list of hostnames/);
     assert.throws(() => validate({ controlHostnames: ['https://root.test'] }), /not a hostname/);
+  });
+
+  it('takes what "strapi-tenanted init" saved from the environment', () => {
+    assert.deepEqual(readDefaults().controlHostnames, []);
+    assert.deepEqual(readDefaults().provisioning, { databasePrefix: 'tenant-', maxMinutes: 10 });
+
+    const values = {
+      TENANTED_CONTROL_HOSTNAMES: 'root.test,admin.test',
+      TENANTED_DATABASE_PREFIX: 'shop-',
+      TENANTED_PROVISIONER_USERNAME: 'creator',
+      TENANTED_PROVISIONER_PASSWORD: 'secret',
+    };
+    Object.assign(process.env, values);
+    try {
+      assert.deepEqual(readDefaults().controlHostnames, ['root.test', 'admin.test']);
+      assert.deepEqual(readDefaults().provisioning, {
+        databasePrefix: 'shop-',
+        maxMinutes: 10,
+        connection: { user: 'creator', password: 'secret' },
+      });
+    } finally {
+      for (const name of Object.keys(values)) delete process.env[name];
+    }
   });
 
   it('refuses database prefixes that are too long or that MySQL reads as a pattern', () => {
@@ -97,7 +128,7 @@ describe('Config', () => {
   });
 
   it('always keeps deleted tenants for a while', () => {
-    assert.equal((plugin.config.default as PluginConfig).keepDeletedForDays, 30);
+    assert.equal(readDefaults().keepDeletedForDays, 30);
     validate({ keepDeletedForDays: 1 });
     for (const keepDeletedForDays of [0, -1, 1.5, '30', NaN, undefined]) {
       assert.throws(() => validate({ keepDeletedForDays }), /keepDeletedForDays/);

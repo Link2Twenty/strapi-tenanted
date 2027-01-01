@@ -1,19 +1,35 @@
 #!/usr/bin/env node
-// Brings tenants' databases up to date after a deploy.
+// Prepares a project for tenants, and brings their databases up to date after a deploy.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { init } from './init.mts';
+
 /** The parts of the plugin's services that this uses */
 type Registry = { list(): { id: string; state: string }[] };
 type Provisioner = { migrate(id: string): Promise<void> };
 
-const USAGE = `Usage: strapi-tenanted migrate [tenant...] [--concurrency <number>]
+const USAGE = `Usage: strapi-tenanted <command>
 
-Run this from your Strapi project, after building it. Without any tenant ids, it migrates every
-tenant that is running or paused.`;
+Run this from your Strapi project.
+
+init
+  Prepares the project and its database server for tenants, and asks for what it needs.
+  --control-hostname <hostname>  Where you will manage tenants
+  --database-user <user>         Who can create databases and users. DATABASE_ADMIN_PASSWORD has the password
+  --name <name>                  Starts the names of what it creates, for a server with several projects
+  --yes                          Doesn't ask if it can go on
+
+migrate [tenant...]
+  Brings the databases of tenants up to date, after you built a new version of the project. Without any
+  tenant ids, it does that for every tenant that is running or paused.
+  --concurrency <number>         How many at the same time. 4 by default`;
+
+// Before Strapi reads .env
+const inherited = new Set(Object.keys(process.env));
 
 const appDir = process.cwd();
 const appManifest = path.join(appDir, 'package.json');
@@ -66,6 +82,25 @@ const migrateThisTenant = async (distDir: string) => {
   await strapi.destroy();
 };
 
+const initThisProject = (options: Parameters<typeof init>[1]) => {
+  const strapiPackage = loadStrapi();
+  let distDir: string | undefined;
+  return init(
+    {
+      appDir,
+      requireFromApp,
+      inherited,
+      async readConfig() {
+        // Not from the last build, because the config can have changed since
+        distDir ??= (await strapiPackage.compileStrapi({ appDir })).distDir;
+        // This only reads the config folder, and doesn't start anything
+        return strapiPackage.createStrapi({ appDir, distDir }).config;
+      },
+    },
+    options
+  );
+};
+
 const migrate = async (ids: string[], concurrency: number) => {
   const strapiPackage = loadStrapi();
   const distDir = await findDistDir(strapiPackage);
@@ -112,11 +147,24 @@ const main = async () => {
     allowPositionals: true,
     options: {
       concurrency: { type: 'string', default: '4' },
+      'control-hostname': { type: 'string' },
+      'database-user': { type: 'string' },
+      name: { type: 'string' },
+      yes: { type: 'boolean', short: 'y' },
       help: { type: 'boolean', short: 'h' },
     },
   });
   const [command, ...ids] = positionals;
   if (values.help) return console.log(USAGE);
+
+  if (command === 'init' && ids.length === 0) {
+    return initThisProject({
+      controlHostname: values['control-hostname'],
+      databaseUser: values['database-user'],
+      name: values.name,
+      yes: values.yes,
+    });
+  }
 
   const concurrency = Number(values.concurrency);
   if (command !== 'migrate' || !Number.isInteger(concurrency) || concurrency < 1) {
