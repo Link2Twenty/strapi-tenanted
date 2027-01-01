@@ -78,10 +78,11 @@ const HOSTNAME = 'plugin::strapi-tenanted.hostname';
 
 // Each one starts a second Strapi for a few seconds, so don't let a batch of them fill the memory
 const MAX_CONCURRENT_JOBS = 2;
-// A server that crashed can't say that it stopped working on a tenant. Until then, it says every minute
-// that it still is, or that the tenant is waiting for its turn.
-const ABANDONED_AFTER_MS = 15 * 60_000;
-const HEARTBEAT_MS = 60_000;
+// A server that crashed can't say that it stopped working on a tenant. Until then, it says every few
+// seconds that it still is, or that the tenant is waiting for its turn. The rest of the minute is for a
+// server that is very busy, and for clocks that differ.
+const ABANDONED_AFTER_MS = 60_000;
+const HEARTBEAT_MS = 10_000;
 // How long to wait before trying again to record how setting a tenant up went
 const RECORD_AGAIN_MS = 1_000;
 // For what a caller can be told straight away. It is checked again later.
@@ -319,7 +320,8 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
         {
           cwd: appDir,
           env: { ...process.env, STRAPI_TENANT: id },
-          stdio: ['ignore', 'pipe', 'pipe'],
+          // Nothing is sent to it, but it notices when this process is gone
+          stdio: ['pipe', 'pipe', 'pipe'],
           signal,
           // One that hangs could ignore anything else
           killSignal: 'SIGKILL',

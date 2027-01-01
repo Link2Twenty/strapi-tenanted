@@ -56,6 +56,9 @@ const findDistDir = async ({ compileStrapi }: typeof import('@strapi/strapi')) =
 // The plugin runs this for one tenant at a time, with STRAPI_TENANT set. Starting Strapi is what
 // creates the tables, roles and permissions.
 const migrateThisTenant = async (distDir: string) => {
+  // If the server crashes, someone can try again on another one. Two at once would change the same tables.
+  process.stdin.once('close', () => process.exit(1)).resume();
+
   const strapi = loadStrapi().createStrapi({ appDir, distDir });
   // Jobs run on the servers. This process could stop in the middle of one.
   strapi.cron.start = () => strapi.cron;
