@@ -29,6 +29,8 @@
   "form.hostname_hint": "Where this tenant's admin panel and API are, such as cms.example.com.",
   "form.associated": "Associated hostnames",
   "form.associated_hint": "Others that belong to this tenant, such as app.example.com for their website. Strapi only uses them to look the tenant up. Separate them with commas.",
+  "form.plugins": "Plugins",
+  "form.plugins_hint": "Uncheck what this tenant shouldn't have. What it stored for them is kept, for when you turn it on again.",
   "form.settings": "Own settings",
   "form.settings_hint": "Only for a tenant who needs something else than the shared config, such as the secrets of a Strapi that they already had. As JSON, with the same sections as the config folder.",
   "form.settings_change_hint": "Leave this empty to change nothing. As JSON, with only what should change. Use null to go back to the shared setting.",

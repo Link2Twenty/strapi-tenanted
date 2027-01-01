@@ -122,6 +122,9 @@ export default ({ env }) => {
           ...s3?.uploads,
         },
       },
-    },
+    }, // For the tests. After strapi-tenanted, so that it can be turned off for a tenant
+    ...(env.bool('DIARY', false) && {
+      diary: { enabled: true, resolve: './dist/src/plugins/diary' },
+    }),
   };
 };

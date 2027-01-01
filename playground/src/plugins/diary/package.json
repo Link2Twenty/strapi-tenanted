@@ -1,0 +1,11 @@
+{
+  "name": "diary",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Only for the tests: a plugin that adds something to Strapi in every way that it can",
+  "strapi": {
+    "kind": "plugin",
+    "name": "diary",
+    "displayName": "Diary"
+  }
+}

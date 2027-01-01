@@ -69,6 +69,7 @@ describe('Managing tenants in the playground', () => {
         isUnused: true,
         purgeAt: null,
         configPaths: [],
+        disabledPlugins: [],
       });
       assert.match(registrationUrl, /^https:\/\/acme\.example\.test\/admin\/auth\/register\?/);
 

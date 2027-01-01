@@ -113,6 +113,69 @@ describe("A tenant's own config", () => {
     assert.equal(({} as { isAdmin?: boolean }).isAdmin, undefined);
   });
 
+  describe('with plugins turned off', () => {
+    const turnOff = (name: string, settings: unknown = { enabled: false }) =>
+      app.provisioner.update('acme', { config: { plugins: { [name]: settings } } });
+
+    beforeEach(async () => {
+      await app.stop();
+      app = await createApp({ tenants: [], plugins: ['early', 'strapi-tenanted', 'seo', 'email'] });
+      await create('acme');
+    });
+
+    it('only counts for that tenant, and can be taken back', async () => {
+      await create('globex');
+      app.settings.enabledPlugins = { seo: {}, email: {} };
+      const list = (id: string) => Object.keys(readAt(id, 'enabledPlugins'));
+
+      const off = await turnOff('seo');
+      assert.deepEqual(off.configPaths, ['plugins.seo.enabled']);
+      assert.deepEqual(off.disabledPlugins, ['seo']);
+      assert.deepEqual(await list('acme'), ['email']);
+      assert.deepEqual(list('globex'), ['seo', 'email']);
+      assert.deepEqual(Object.keys(app.strapi.config.get('enabledPlugins')), ['seo', 'email']);
+
+      assert.deepEqual((await turnOff('seo', null)).configPaths, []);
+      assert.deepEqual(list('acme'), ['seo', 'email']);
+    });
+
+    it('does not get in the way when the plugin is uninstalled', async () => {
+      await turnOff('seo');
+      delete (app.strapi.plugins as Record<string, unknown>).seo;
+
+      const config = { custom: { color: 'red' } };
+      const changed = await app.provisioner.update('acme', { config });
+      assert.deepEqual(changed.configPaths, ['custom.color', 'plugins.seo.enabled']);
+      assert.deepEqual((await turnOff('seo', null)).disabledPlugins, []);
+    });
+
+    it('offers only the ones that can be', () => {
+      const overrides = app.strapi.service('plugin::strapi-tenanted.overrides') as any;
+      assert.deepEqual(overrides.listPlugins(), [{ name: 'seo', displayName: 'seo' }]);
+    });
+
+    it('refuses what would have no effect, or only half of one', async () => {
+      const attempts = [
+        ['email', { enabled: false }, /on for every tenant/],
+        ['strapi-tenanted', { enabled: false }, /on for every tenant/],
+        ['soe', { enabled: false }, /no such plugin/],
+        ['toString', { enabled: false }, /no such plugin/],
+        ['seo', { enabled: 'no' }, /true or false/],
+        ['seo', { enabled: false, config: { a: 1 } }, /Other settings go in "plugin::seo"/],
+        ['seo', false, /true or false/],
+        ['early', { enabled: false }, /Put strapi-tenanted first/],
+      ] as const;
+      for (const [name, settings, message] of attempts) {
+        await assert.rejects(turnOff(name, settings), { status: 400, message }, name);
+      }
+      await assert.rejects(app.provisioner.update('acme', { config: { plugins: ['seo'] } }), {
+        status: 400,
+        message: /must be an object/,
+      });
+      assert.equal((await app.rows('tenant'))[0].config, null);
+    });
+  });
+
   it('refuses settings that would run a program or code on the server', async () => {
     const attempts = [
       ...[

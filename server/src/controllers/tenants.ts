@@ -34,6 +34,7 @@ const answer =
 const tenants = ({ strapi }: { strapi: Core.Strapi }) => {
   const health = getService(strapi, 'health');
   const lifecycle = getService(strapi, 'lifecycle');
+  const overrides = getService(strapi, 'overrides');
   const provisioner = getService(strapi, 'provisioner');
   const root = getService(strapi, 'root');
   const tenancy = getService(strapi, 'tenancy');
@@ -63,6 +64,8 @@ const tenants = ({ strapi }: { strapi: Core.Strapi }) => {
 
     /** The same for the admin panel, where a problem at a tenant doesn't mean that the request failed */
     findProblems: answer(async () => (await health.check()).problems),
+
+    findPlugins: answer(async () => overrides.listPlugins()),
 
     findOne: answer((ctx) => provisioner.find(ctx.params.id)),
 

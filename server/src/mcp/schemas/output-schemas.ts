@@ -30,6 +30,9 @@ const tenantOutputSchema = z.object({
     .describe(
       'Which settings this tenant has instead of the shared ones, such as "admin.apiToken.salt". The values are never shown.'
     ),
+  disabledPlugins: z
+    .array(z.string())
+    .describe('The names of plugins that are installed, but turned off for this tenant.'),
   createdAt: z.string(),
 });
 

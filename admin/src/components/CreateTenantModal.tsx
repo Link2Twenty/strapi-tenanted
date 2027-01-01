@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Box, Button, Field, Flex, Modal, TextInput, Typography } from '@strapi/design-system';
 import { HostnameFields, readHostnames } from './HostnameFields';
 import { NewPasswordField } from './NewPasswordField';
+import { addPlugins, PluginsField } from './PluginsField';
 import { readSettings, SettingsField } from './SettingsField';
 import { TextField } from './TextField';
 
@@ -14,9 +15,11 @@ import en from '../translations/en.json';
 import { getTranslation } from '../utils/getTranslation';
 
 // Types
-import type { NewTenant } from '../utils/useTenants';
+import type { NewTenant, Plugin } from '../utils/useTenants';
 
 type CreateTenantModalProps = {
+  /** The ones that can be turned off for a tenant */
+  plugins: Plugin[];
   onClose: () => void;
   /** Resolves to the registration link, if the first admin user still has to choose a password */
   onCreate: (tenant: NewTenant) => Promise<string | undefined>;
@@ -24,7 +27,7 @@ type CreateTenantModalProps = {
 
 const FORM_ID = 'strapi-tenanted-create';
 
-export const CreateTenantModal = ({ onClose, onCreate }: CreateTenantModalProps) => {
+export const CreateTenantModal = ({ plugins, onClose, onCreate }: CreateTenantModalProps) => {
   const { formatMessage } = useIntl();
   const translate = (id: keyof typeof en) =>
     formatMessage({ id: getTranslation(id), defaultMessage: en[id] });
@@ -46,7 +49,7 @@ export const CreateTenantModal = ({ onClose, onCreate }: CreateTenantModalProps)
       const url = await onCreate({
         id: read('id'),
         ...readHostnames(form),
-        ...readSettings(form, translate('form.settings_error')),
+        ...addPlugins(readSettings(form, translate('form.settings_error')), form, { plugins }),
         admin: {
           email: read('email'),
           firstname: read('firstname'),
@@ -87,6 +90,7 @@ export const CreateTenantModal = ({ onClose, onCreate }: CreateTenantModalProps)
               <Flex direction="column" alignItems="stretch" gap={4}>
                 <TextField name="id" label="form.id" hint="form.id_hint" />
                 <HostnameFields />
+                <PluginsField plugins={plugins} />
                 <SettingsField hint="form.settings_hint" />
                 <Box paddingTop={2}>
                   <Typography variant="delta" tag="h2">

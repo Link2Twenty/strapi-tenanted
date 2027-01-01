@@ -34,7 +34,9 @@ export const readSettings = (form: FormData, message: string): Pick<TenantChange
   throw new Error(message);
 };
 
-export const SettingsField = ({ hint, paths = [] }: SettingsFieldProps) => {
+export const SettingsField = ({ hint, paths: all = [] }: SettingsFieldProps) => {
+  // Those have checkboxes
+  const paths = all.filter((path) => !path.startsWith('plugins.'));
   const { formatMessage } = useIntl();
   const translate = (id: keyof typeof en, values?: Record<string, string>) =>
     formatMessage({ id: getTranslation(id), defaultMessage: en[id] }, values);

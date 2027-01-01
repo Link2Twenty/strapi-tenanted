@@ -10,6 +10,7 @@ import { disableFirstAdminPage } from './isolation/first-admin';
 import { labelLogs } from './isolation/logs';
 import { isolateMemory } from './isolation/memory';
 import { limitRequests } from './isolation/outgoing';
+import { isolatePlugins } from './isolation/plugins';
 import { isolateRateLimits } from './isolation/rate-limits';
 import { isolateRequests } from './isolation/requests';
 import { isolateSecrets } from './isolation/secrets';
@@ -77,6 +78,7 @@ const register: Plugin.LoadedPlugin['register'] = async ({ strapi }) => {
   }
   // Also with a single tenant, because the servers for all tenants have the same jobs
   isolateCron(strapi, tenancy);
+  isolatePlugins(strapi, tenancy, overrides);
 
   // Such a process can keep things in memory, like Strapi normally does
   if (tenancy.isPinned()) return;
