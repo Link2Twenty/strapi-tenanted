@@ -1,17 +1,14 @@
 import { Field, Textarea } from '@strapi/design-system';
 
 // Hooks
-import { useIntl } from 'react-intl';
-
-// Helpers
-import en from '../translations/en.json';
-import { getTranslation } from '../utils/getTranslation';
+import { useTenantTranslate } from '../utils/useTenantTranslate';
 
 // Types
 import type { TenantChanges } from '../utils/useTenants';
+import type { TenantKeys } from '../utils/useTenantTranslate';
 
 type SettingsFieldProps = {
-  hint: keyof typeof en;
+  hint: TenantKeys;
   /** The settings that the tenant has now. Their values are never shown, because they can be secret */
   paths?: string[];
 };
@@ -37,9 +34,7 @@ export const readSettings = (form: FormData, message: string): Pick<TenantChange
 export const SettingsField = ({ hint, paths: all = [] }: SettingsFieldProps) => {
   // Those have checkboxes
   const paths = all.filter((path) => !path.startsWith('plugins.'));
-  const { formatMessage } = useIntl();
-  const translate = (id: keyof typeof en, values?: Record<string, string>) =>
-    formatMessage({ id: getTranslation(id), defaultMessage: en[id] }, values);
+  const { translate } = useTenantTranslate();
 
   return (
     <Field.Root

@@ -1,11 +1,7 @@
 import { Checkbox, Flex, Typography } from '@strapi/design-system';
 
 // Hooks
-import { useIntl } from 'react-intl';
-
-// Helpers
-import en from '../translations/en.json';
-import { getTranslation } from '../utils/getTranslation';
+import { useTenantTranslate } from '../utils/useTenantTranslate';
 
 // Types
 import type { Plugin, TenantChanges } from '../utils/useTenants';
@@ -39,9 +35,7 @@ export const addPlugins = (
 };
 
 export const PluginsField = ({ plugins, disabled = [] }: PluginsFieldProps) => {
-  const { formatMessage } = useIntl();
-  const translate = (id: keyof typeof en) =>
-    formatMessage({ id: getTranslation(id), defaultMessage: en[id] });
+  const { translate } = useTenantTranslate();
 
   if (plugins.length === 0) return null;
   return (

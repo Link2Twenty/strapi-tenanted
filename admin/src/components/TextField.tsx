@@ -1,16 +1,15 @@
 import { Field, TextInput } from '@strapi/design-system';
 
 // Hooks
-import { useIntl } from 'react-intl';
+import { useTenantTranslate } from '../utils/useTenantTranslate';
 
-// Helpers
-import en from '../translations/en.json';
-import { getTranslation } from '../utils/getTranslation';
+// Types
+import type { TenantKeys } from '../utils/useTenantTranslate';
 
 type TextFieldProps = {
   name: string;
-  label: keyof typeof en;
-  hint?: keyof typeof en;
+  label: TenantKeys;
+  hint?: TenantKeys;
   type?: string;
   defaultValue?: string;
   required?: boolean;
@@ -24,9 +23,7 @@ export const TextField = ({
   defaultValue,
   required = true,
 }: TextFieldProps) => {
-  const { formatMessage } = useIntl();
-  const translate = (id: keyof typeof en) =>
-    formatMessage({ id: getTranslation(id), defaultMessage: en[id] });
+  const { translate } = useTenantTranslate();
 
   return (
     <Field.Root name={name} hint={hint && translate(hint)} required={required} width="100%">
