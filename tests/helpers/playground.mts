@@ -394,12 +394,15 @@ export const startPlayground = async ({
         if (output.includes('Strapi started successfully')) resolve();
       });
     });
-    return { port, stopped };
+    return { port, stopped, process: child };
   };
 
   // Starts a second Strapi on the same databases, like another server behind a load balancer
   const startAnotherServer = async (settings?: Env) =>
     (await startServer([strapiBin, 'start'], settings)).port;
+
+  // The same, for a test that stops it halfway through something
+  const startServerToKill = () => startServer([strapiBin, 'start']);
 
   // The same, but it can go wrong. Resolves `stopped` with its exit code and what it logged
   const startFragileServer = () =>
@@ -449,6 +452,7 @@ export const startPlayground = async ({
     env,
     allowPublic,
     startAnotherServer,
+    startServerToKill,
     startFragileServer,
   };
 };

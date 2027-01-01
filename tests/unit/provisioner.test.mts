@@ -650,15 +650,17 @@ describe('Creating tenants', () => {
     const ids = ['a', 'b', 'c'];
     for (const id of ids) await create(id);
 
-    const setAge = (minutes: number) =>
+    const setAge = (seconds: number) =>
       app.tenancy.runInControlDatabase(() =>
         app.strapi.db.query('plugin::strapi-tenanted.tenant').updateMany({
-          data: { updatedAt: new Date(Date.now() - minutes * 60_000) },
+          data: { updatedAt: new Date(Date.now() - seconds * 1000) },
         })
       );
-    await setAge(16);
+    await setAge(50);
+    assert.deepEqual(await listInterrupted(), []);
+    await setAge(61);
     assert.deepEqual(await listInterrupted(), ids);
-    t.mock.timers.tick(60_000);
+    t.mock.timers.tick(10_000);
     while ((await listInterrupted()).length > 0) await setImmediate();
     await assert.rejects(app.provisioner.retry('a'), { status: 409 });
   });
