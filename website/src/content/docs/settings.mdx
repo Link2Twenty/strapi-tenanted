@@ -65,11 +65,11 @@ These are for each Strapi process.
 
 ## Other plugins
 
-| Setting              | Default | What it does                                                                                                                               |
-| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `separateMemory`     | `[]`    | Plugins that get [separate memory](../limitations/#separate-memory) for each tenant, such as `plugin::my-plugin`.                          |
-| `backgroundWork`     | `{}`    | Methods of plugins that can [finish after the request](../your-code/#work-of-a-plugin), such as `{ 'plugin::my-plugin.log': ['create'] }`. |
-| `pathsWithoutTenant` | `[]`    | Paths that are [answered on any hostname](../running-it/#find-problems) and by IP address, such as `/health`. They can't use a database.   |
+| Setting              | Default | What it does                                                                                                                                           |
+| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `separateMemory`     | `[]`    | Plugins that get [separate memory](../limitations/#separate-memory) for each tenant, such as `plugin::my-plugin`.                                      |
+| `backgroundWork`     | `{}`    | Plugins that can [go on after the request](../your-code/#work-of-a-plugin), such as `{ 'plugin::my-plugin': true }`, or only the methods of a service. |
+| `pathsWithoutTenant` | `[]`    | Paths that are [answered on any hostname](../running-it/#find-problems) and by IP address, such as `/health`. They can't use a database.               |
 
 ## Tenants and the root user
 

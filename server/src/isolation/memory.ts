@@ -17,7 +17,7 @@ type ServiceRegistry = {
 };
 
 /** Everything that a service has, including the methods that it gets from a class */
-const describeProperties = (service: Service): Map<PropertyKey, PropertyDescriptor> => {
+export const describeProperties = (service: Service): Map<PropertyKey, PropertyDescriptor> => {
   const found = new Map<PropertyKey, PropertyDescriptor>();
   for (
     let source: object | null = service;

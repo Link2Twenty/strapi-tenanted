@@ -67,11 +67,12 @@ export type PluginConfig = {
    */
   separateMemory: string[];
   /**
-   * Methods of services that a plugin calls without waiting for them, such as
-   * `{ 'plugin::my-plugin.log': ['create'] }`. They can finish after the request is over. Only for work
-   * that is for the tenant of that request, and not for a queue that everyone shares.
+   * Plugins that don't wait for their own work, such as `{ 'plugin::my-plugin': true }`. What they start in
+   * a request can go on for that tenant when it is over. To allow less, list the methods of a service
+   * instead, such as `{ 'plugin::my-plugin.log': ['create'] }`. Only for work that is for the tenant of that
+   * request, and not for a queue that everyone shares.
    */
-  backgroundWork: Record<string, string[]>;
+  backgroundWork: Record<string, true | string[]>;
   /**
    * Answered on every hostname, and by IP address, such as "/health". They don't have a tenant, so they
    * can't use a database.
@@ -91,6 +92,7 @@ const DATABASE_PREFIX_RE = /^[a-z][a-z0-9-]{0,7}$/;
 const MIN_KEY_LENGTH = 32;
 
 const NAMESPACE_RE = /^(plugin|api)::[^.\s]+$/;
+const PLUGIN_RE = /^plugin::[^.\s]+$/;
 const SERVICE_RE = /^(plugin|api)::[^.\s]+\.\S+$/;
 const PATH_RE = /^\/[^?#\s]*$/;
 
@@ -174,11 +176,13 @@ const config: Plugin.LoadedPlugin['config'] = {
     if (
       !isRecord(backgroundWork) ||
       !Object.entries(backgroundWork).every(
-        ([uid, methods]) => SERVICE_RE.test(uid) && isMethodList(methods)
+        ([uid, allowed]) =>
+          (PLUGIN_RE.test(uid) && allowed === true) ||
+          (SERVICE_RE.test(uid) && isMethodList(allowed))
       )
     ) {
       throw new Error(
-        `"backgroundWork" must have lists of methods for each service, such as { 'plugin::my-plugin.log': ['create'] }`
+        `"backgroundWork" must have plugins, such as { 'plugin::my-plugin': true }, or lists of methods for a service, such as { 'plugin::my-plugin.log': ['create'] }`
       );
     }
     if (

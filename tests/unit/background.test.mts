@@ -244,7 +244,10 @@ describe('Work of a plugin that nobody waits for', () => {
     log: ({ strapi }: { strapi: any }) => {
       const save = (title: string) =>
         strapi.db.query('api::course.course').create({ data: { title }, select: ['title'] });
-      return { create: save, other: save };
+      const saveLater = (title: string) => {
+        setTimeout(() => void save(title), 5);
+      };
+      return { create: save, other: save, saveLater };
     },
   });
   const createPluginApp = (backgroundWork?: AppOptions['backgroundWork'], options?: AppOptions) =>
@@ -295,6 +298,71 @@ describe('Work of a plugin that nobody waits for', () => {
       }
     });
   }
+
+  it('is refused for a whole plugin where that would do nothing, or only half', async () => {
+    const plugins = ['early', 'strapi-tenanted', 'log', 'upload'];
+    for (const [name, message] of [
+      ['lgo', /no such plugin/],
+      ['upload', /List the methods/],
+      ['early', /Put strapi-tenanted first/],
+    ] as const) {
+      await assert.rejects(createPluginApp({ [`plugin::${name}`]: true }, { plugins }), message);
+    }
+  });
+
+  for (const separateMemory of [[], ['plugin::log']]) {
+    const suffix = separateMemory.length > 0 ? ', also with separate memory' : '';
+
+    it(`is finished if the whole plugin is allowed, but not for its caller${suffix}`, async () => {
+      const app = await createPluginApp({ 'plugin::log': true }, { separateMemory });
+      try {
+        await Promise.all(['acme', 'globex'].map(app.migrate));
+        // Looked up once and kept, like plugins do
+        const service = app.strapi.service('plugin::log.log');
+        assert.equal(app.strapi.service('plugin::log.log'), service);
+        const errors: string[] = [];
+        for (const id of ['acme', 'globex']) {
+          await app.request(hostOf(id), '/', async () => {
+            service.saveLater(`later at ${id}`);
+            void sleep(5)
+              .then(() => app.courses().create({ data: { title: 'of the app itself' } }))
+              .catch((error) => errors.push(error.name));
+          });
+        }
+        await sleep(60);
+
+        assert.deepEqual(errors, ['TenantEndedError', 'TenantEndedError']);
+        for (const id of ['acme', 'globex']) {
+          const courses = await app.tenancy.run(id, () => app.courses().findMany());
+          assert.deepEqual(
+            courses.map(({ title }) => title),
+            [`later at ${id}`]
+          );
+        }
+      } finally {
+        await app.stop();
+      }
+    });
+  }
+
+  it('stops when the tenant is removed', async () => {
+    const app = await createPluginApp({ 'plugin::log': true });
+    try {
+      await app.migrate('acme');
+      let late!: Promise<unknown>;
+      await app.request(hostOf('acme'), '/', async () => {
+        app.tenancy.keepOpen(() => {
+          late = sleep(20).then(() => app.courses().count());
+        });
+      });
+      // Another tenant can have the same id by then
+      const { get } = app.registry;
+      app.registry.get = (id) => ({ ...get(id)!, uid: 'another' });
+      await assert.rejects(late, /was removed/);
+    } finally {
+      await app.stop();
+    }
+  });
 
   it('has to exist, so that a typing mistake is noticed', async () => {
     for (const [uid, name] of [

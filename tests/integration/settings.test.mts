@@ -50,7 +50,11 @@ describe("Tenants' own settings in the playground", () => {
     app = await startPlayground({
       settings: {
         SEPARATE_MEMORY: 'api::course',
-        BACKGROUND_WORK: JSON.stringify({ 'api::topic.topic': ['create'] }),
+        DIARY: 'true',
+        BACKGROUND_WORK: JSON.stringify({
+          'api::topic.topic': ['create'],
+          'plugin::diary': true,
+        }),
       },
     });
     await Promise.all([
@@ -237,6 +241,43 @@ describe("Tenants' own settings in the playground", () => {
           await sleep(20);
         }
         assert.deepEqual(await names(), [`Late at ${tenant}`]);
+      }
+    });
+
+    it('is finished for a whole plugin in "backgroundWork", however it started', async () => {
+      const PAGE = 'plugin::diary.page';
+      const { late, writeLater } = app.strapi.plugin('diary').service('log') as any;
+      const expected = [
+        'document service',
+        'event',
+        'lifecycle of a class',
+        'middleware',
+        'route',
+        'service',
+      ];
+      late.isOn = true;
+      try {
+        // At the same time, because that is when they could get mixed up
+        await Promise.all(
+          ['acme', 'globex'].map(async (tenant) => {
+            assert.equal((await app.request(tenant, '/api/diary/pages')).status, 200);
+            await app.handleRequest(tenant, async () => {
+              writeLater('service');
+              await app.strapi.documents(COURSE).create({ data: { title: 'For the diary' } });
+            });
+          })
+        );
+        await sleep(500);
+      } finally {
+        late.isOn = false;
+      }
+      assert.deepEqual(late.errors, []);
+      for (const tenant of ['acme', 'globex']) {
+        await app.tenancy.run(tenant, async () => {
+          const pages = await app.strapi.db.query(PAGE).findMany();
+          assert.deepEqual(pages.map(({ text }) => text).sort(), expected, tenant);
+          await app.strapi.db.query(COURSE).deleteMany({});
+        });
       }
     });
 

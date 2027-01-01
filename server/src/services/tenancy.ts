@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { createConnectionLimiter } from '../utils/connection-limiter';
 import { decryptJson } from '../utils/encryption';
 import { TenantEndedError, TenantNotReadyError, TenantRequiredError } from '../utils/errors';
+import { findCallingPlugin } from '../utils/find-calling-plugin';
 import { getServerMessage } from '../utils/get-server-message';
 import { getService } from '../utils/get-service';
 import { splitConnectionString } from '../utils/split-connection-string';
@@ -28,6 +29,10 @@ type Scope = {
   response?: ServerResponse;
   /** Whether the request or job is done. Code that still runs then can't be trusted with a tenant */
   isOver?: boolean;
+  /** Whether it belongs to a plugin that may go on afterwards, for as long as it likes */
+  isKept?: boolean;
+  /** The plugin that asked for something when it was over, if that is known */
+  caller?: string;
 };
 
 const SCHEMA_TABLE = 'strapi_database_schema';
@@ -200,9 +205,19 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
     return next;
   };
 
+  const assertExists = ({ id, uid }: Tenant) => {
+    if (registry.get(id)?.uid !== uid) throw new Error(`The tenant "${id}" was removed`);
+  };
+
   const assertOpen = () => {
     const scope = getScope();
-    if (scope && !isOpen(scope)) throw new TenantEndedError(scope.tenant?.id);
+    if (!scope) return;
+    const { tenant, isKept, caller } = scope;
+    if (!isOpen(scope)) {
+      throw new TenantEndedError(tenant?.id, caller ?? findCallingPlugin(strapi));
+    }
+    // A request ends long before that
+    if (isKept && tenant) assertExists(tenant);
   };
 
   /** The database to use here, or none for the control database. Throws if that isn't clear */
@@ -332,9 +347,7 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
       assertOpen();
       const { tenant } = scope;
       return (...args) => {
-        if (tenant && registry.get(tenant.id)?.uid !== tenant.uid) {
-          throw new Error(`The tenant "${tenant.id}" was removed`);
-        }
+        if (tenant) assertExists(tenant);
         return runDetached(() => runInScope(tenant, () => callback(...args)));
       };
     },
@@ -360,6 +373,20 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
     },
 
     /**
+     * Runs a part of a plugin in `backgroundWork`. What it starts can go on for the same tenant when the
+     * request is over, also if nothing waits for it. The callback gets a function for what isn't the
+     * plugin's own work, such as the rest of the request.
+     */
+    keepOpen<T>(callback: (leave: <Rest>(rest: () => Rest) => Rest) => T): T {
+      const scope = getScope();
+      if (!scope) return callback((rest) => rest());
+      const { tenant, response } = scope;
+      return storage.run({ tenant, response, isKept: true }, () =>
+        callback((rest) => storage.run(scope, rest))
+      );
+    },
+
+    /**
      * Runs a callback the way Strapi itself runs, before there are any tenants: in the control database,
      * with the shared config, and for as long as it likes.
      */
@@ -370,6 +397,17 @@ const createTenancy = ({ strapi }: { strapi: Core.Strapi }) => {
      * doesn't know about that tenant, and what it starts can't go on afterwards.
      */
     runForEveryone: <T>(callback: () => T): T => runDetached(() => runInScope(undefined, callback)),
+
+    /**
+     * Remembers which plugin asks for something after its request, for the error that it will get. By then,
+     * Node.js often doesn't know any more who asked, because nobody waits for the answer.
+     */
+    noteCaller(): void {
+      const scope = storage.getStore();
+      if (!scope || isOpen(scope)) return;
+      const caller = findCallingPlugin(strapi);
+      if (caller) storage.enterWith({ ...scope, caller });
+    },
 
     /** Throws if the running code belongs to a request or job that is over */
     assertOpen,

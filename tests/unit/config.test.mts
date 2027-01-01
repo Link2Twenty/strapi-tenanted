@@ -70,6 +70,7 @@ describe('Config', () => {
 
   it('checks what background work can go on after a request', () => {
     validate({ backgroundWork: { 'plugin::log.log': ['create'], 'api::shop.shop': ['sync'] } });
+    validate({ backgroundWork: { 'plugin::log': true } });
     for (const backgroundWork of [
       ['plugin::log.log'],
       { 'plugin::log': ['create'] },

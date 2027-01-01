@@ -1,3 +1,6 @@
+import { ALWAYS_ON } from '../utils/always-on';
+import { startsEarlier } from '../utils/starts-earlier';
+
 import type { Core } from '@strapi/strapi';
 import type { PluginConfig } from '../config';
 import type { Tenancy } from '../services/tenancy';
@@ -21,6 +24,18 @@ export const STRAPI_BACKGROUND_WORK: Record<string, string[]> = {
 
 // Strapi answers a failed login first, and looks up whose it was for the audit log in the meantime
 const LATE_EVENTS = ['admin.auth.error'];
+
+/** Otherwise nothing would happen, or only for a part of the plugin */
+const assertPlugin = (strapi: Core.Strapi, name: string) => {
+  const refuse = (reason: string) => {
+    throw new Error(`strapi-tenanted can't allow "plugin::${name}" in "backgroundWork". ${reason}`);
+  };
+  if (!Object.hasOwn(strapi.plugins, name)) refuse('This app has no such plugin on its server');
+  if (ALWAYS_ON.includes(name)) refuse('List the methods of its services instead');
+  if (startsEarlier(strapi, name)) {
+    refuse('It starts before strapi-tenanted. Put strapi-tenanted first in config/plugins');
+  }
+};
 
 /**
  * Lets Strapi finish what it started for a tenant. The app's own code has to ask for that with `bind`,
@@ -69,6 +84,11 @@ export const isolateBackgroundWork = (strapi: Core.Strapi, tenancy: Tenancy) => 
 
   const { backgroundWork } = strapi.config.get<PluginConfig>('plugin::strapi-tenanted');
   for (const [uid, methods] of Object.entries(backgroundWork)) {
+    // The whole plugin, which is up to plugins.ts
+    if (methods === true) {
+      assertPlugin(strapi, uid.replace('plugin::', ''));
+      continue;
+    }
     const service = findService(uid);
     for (const name of methods) {
       if (typeof service?.[name] !== 'function') {

@@ -1,20 +1,28 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { ALWAYS_ON } from '../utils/always-on';
 import { overrideConfig } from '../utils/override-config';
+import { isRecord } from '../utils/validation';
+import { describeProperties } from './memory';
 
 import type { Core } from '@strapi/strapi';
 import type { Context, Middleware, Next } from 'koa';
+import type { PluginConfig } from '../config';
 import type { Overrides } from '../services/overrides';
 import type { Tenancy } from '../services/tenancy';
 
 type Callback = (...args: never[]) => unknown;
 type Module = Record<'register' | 'bootstrap', () => Promise<void>>;
+/** Runs something that isn't the plugin's own work any more, such as the rest of a request */
+type Leave = <T>(callback: () => T) => T;
 /** Does something else for the tenants that have a plugin off. By default, the one that is starting */
 type Guard = <T extends Callback>(callback: T, otherwise: Callback, name?: string) => T;
 type Tools = {
   /** The plugin that is starting */
   starting: AsyncLocalStorage<string>;
   isOff(name: string | undefined): boolean;
+  /** Runs a part of a plugin. If it is in `backgroundWork`, that can go on after the request */
+  perform: <T>(name: string | undefined, part: (leave?: Leave) => T) => T;
   guard: Guard;
 };
 type Permission = { action: string; subject?: string | null };
@@ -24,6 +32,7 @@ type AdminRoute = { handler: unknown; config?: { middlewares?: unknown[] } };
 type Tasks = Record<string, Callback | { task: Callback }>;
 /** The parts of Strapi where a plugin adds something of its own. Its types don't have all of these */
 type Extendable = {
+  services: { get(uid: string): object | undefined };
   modules: { getAll(prefix: string): Record<string, Module> };
   auth: {
     authenticate(ctx: Context, next: Next): unknown;
@@ -40,19 +49,6 @@ type Extendable = {
     { register(handler: (context: { permission: Permission }) => unknown): void }
   >;
 };
-
-/** Parts of Strapi itself, and this plugin. The rest counts on them, so they are on for everyone */
-export const ALWAYS_ON = [
-  'content-manager',
-  'content-releases',
-  'content-type-builder',
-  'email',
-  'i18n',
-  'review-workflows',
-  'strapi-tenanted',
-  'upload',
-  'users-permissions',
-];
 
 /** Who added a route, if that isn't in `pluginName`. Strapi also uses that to look up a controller */
 const OWNER = Symbol('plugin');
@@ -91,33 +87,91 @@ export const isolatePlugins = (strapi: Core.Strapi, tenancy: Tenancy, overrides:
     }
   }
 
+  const { backgroundWork } = strapi.config.get<PluginConfig>('plugin::strapi-tenanted');
+  const perform: Tools['perform'] = (name, part) =>
+    name !== undefined && backgroundWork[`plugin::${name}`] === true
+      ? tenancy.keepOpen(part)
+      : part();
+
   const guard: Guard = (callback, otherwise, name = starting.getStore()) => {
     if (name === undefined) return callback;
     return function (this: unknown, ...args: unknown[]) {
-      return Reflect.apply(isOff(name) ? otherwise : callback, this, args);
+      if (isOff(name)) return Reflect.apply(otherwise, this, args);
+      return perform(name, (leave) =>
+        Reflect.apply(
+          callback,
+          this,
+          // Such as the `next` of a middleware
+          leave
+            ? args.map((arg) =>
+                typeof arg === 'function' ? (...rest: unknown[]) => leave(() => arg(...rest)) : arg
+              )
+            : args
+        )
+      );
     } as unknown as typeof callback;
   };
 
-  const tools = { starting, isOff, guard };
+  const tools = { starting, isOff, perform, guard };
+  followServices(strapi, tools);
   guardRoutes(strapi, tools);
   guardListeners(strapi, tools);
   guardPermissions(strapi, tools);
 
   // For the list of plugins in the admin panel
   overrideConfig(strapi, (name, value) =>
-    name === 'enabledPlugins' && tenancy.current()
-      ? Object.fromEntries(Object.entries(value as object).filter(([plugin]) => !isOff(plugin)))
+    name === 'enabledPlugins' && isRecord(value) && tenancy.current()
+      ? Object.fromEntries(Object.entries(value).filter(([plugin]) => !isOff(plugin)))
       : value
   );
 };
 
+/** Lets the services of a plugin go on after the request, whoever calls them */
+const followServices = (strapi: Core.Strapi, { perform }: Tools) => {
+  const services = strapi.get('services') as unknown as Extendable['services'];
+  const { backgroundWork } = strapi.config.get<PluginConfig>('plugin::strapi-tenanted');
+  const isListed = (uid: string) => backgroundWork[uid.split('.')[0]] === true;
+  const get = services.get.bind(services);
+  // What everyone gets instead. Most are the same object, with other methods
+  const followed = new WeakMap<object, object>();
+
+  const follow = (method: Callback, name: string) =>
+    new Proxy(method, {
+      apply: (target, self, args) => perform(name, () => Reflect.apply(target, self, args)),
+    });
+
+  services.get = (uid) => {
+    const service = get(uid);
+    if (!service || !isListed(uid)) return service;
+    const known = followed.get(service);
+    if (known) return known;
+
+    const [, name] = PLUGIN_UID_RE.exec(uid)!;
+    if (typeof service === 'function') {
+      const proxy = follow(service as Callback, name);
+      followed.set(service, proxy);
+      followed.set(proxy, proxy);
+      return proxy;
+    }
+    followed.set(service, service);
+    for (const [key, descriptor] of describeProperties(service as Record<string, unknown>)) {
+      const { value, writable, configurable } = descriptor;
+      if (typeof value !== 'function' || !(writable || configurable)) continue;
+      Object.defineProperty(service, key, { ...descriptor, value: follow(value, name) });
+    }
+    return service;
+  };
+};
+
 /** Answers as if the routes of a plugin aren't there */
-const guardRoutes = (strapi: Core.Strapi, { starting, isOff, guard }: Tools) => {
+const guardRoutes = (strapi: Core.Strapi, { starting, isOff, perform, guard }: Tools) => {
   // Strapi calls this for every route that it knows, also if anyone may use it
   const auth = strapi.get('auth') as unknown as Extendable['auth'];
   const authenticate = auth.authenticate.bind(auth);
-  auth.authenticate = (ctx, next) =>
-    isOff(ownerOf(ctx.state.route)) ? ctx.notFound() : authenticate(ctx, next);
+  auth.authenticate = (ctx, next) => {
+    const name = ownerOf(ctx.state.route);
+    return isOff(name) ? ctx.notFound() : perform(name, () => authenticate(ctx, next));
+  };
 
   // Otherwise the plugin would still let people in to the rest of the API
   const addStrategy = auth.register.bind(auth);
