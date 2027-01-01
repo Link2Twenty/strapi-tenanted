@@ -67,7 +67,7 @@ With MySQL 8, signing in without SSL fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWE
 
    ```ts
    export default ({ env }) => ({
-     // ...
+     // Put this one first, so that you can turn the plugins after it off for a tenant
      'strapi-tenanted': {
        enabled: true,
        config: {

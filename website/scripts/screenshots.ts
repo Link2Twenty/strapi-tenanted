@@ -82,11 +82,14 @@ const save = async (
   let clip;
   if (element) {
     const box = (await element.boundingBox())!;
+    // Whole pixels inside it, or a line of what is behind a dialog would show
+    const x = Math.ceil(box.x - padding);
+    const y = Math.ceil(box.y - padding);
     clip = {
-      x: box.x - padding,
-      y: box.y - padding,
-      width: box.width + padding * 2,
-      height: box.height + padding + bottom,
+      x,
+      y,
+      width: Math.floor(box.x + box.width + padding) - x,
+      height: Math.floor(box.y + box.height + bottom) - y,
     };
   }
   const png = await page.screenshot({ clip, animations: 'disabled' });
@@ -175,6 +178,7 @@ try {
     config: {
       admin: { apiToken: { salt: 'from their old Strapi' } },
       'plugin::email': { settings: { defaultFrom: 'hello@acme.example' } },
+      plugins: { graphql: { enabled: false } },
     },
   });
   await api('PUT', '/globex', {

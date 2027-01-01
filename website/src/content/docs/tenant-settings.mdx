@@ -1,6 +1,6 @@
 ---
 title: A tenant’s own settings
-description: Give one tenant a different email account, key or any other setting from your config folder.
+description: Give one tenant a different email account, key or any other setting from your config folder, or turn a plugin off for them.
 ---
 
 Tenants share your `config` folder. If one of them needs something else, give them settings of their own on the **Tenants** page, or send them as `config` to the [API](../development/http-api/#tenants). They have the same sections as the folder:
@@ -31,14 +31,45 @@ Only send what should change. `null` goes back to the shared setting. The values
 
 <Screenshot
   name="edit"
-  alt="The form for changing a tenant, which says that it has its own API token salt and default sender"
+  alt="The form for changing a tenant, where GraphQL is unchecked, and which says that the tenant has its own API token salt and default sender"
 />
+
+## Turn a plugin off
+
+Every tenant has all the plugins that you installed. On the **Tenants** page, uncheck the ones that a tenant shouldn't have. In the API, it's written like in `config/plugins.ts`:
+
+```json
+{ "config": { "plugins": { "my-plugin": { "enabled": false } } } }
+```
+
+It works straight away, without a restart. With several servers, the others notice within ten seconds. For that tenant, the plugin then:
+
+- answers with a `404` on its own pages and API
+- disappears from the menu, the list of plugins and the content manager, also for Super Admins
+- doesn't hear about their content, and doesn't run its scheduled jobs
+
+Its content and permissions stay in the tenant's database, so nothing is lost if you turn it on again with `null`. Turning it on again doesn't catch up on what it missed.
+
+<Note type="warning">
+
+**Put `strapi-tenanted` first in `config/plugins.ts`, and keep it there.** A plugin that starts earlier can't be turned off, and isn't on the **Tenants** page.
+
+</Note>
+
+Some things stay, because all tenants share one Strapi:
+
+- **What the plugin adds to the admin panel itself**, such as a custom field, a panel next to an entry, or a link that everyone can see.
+- **What your own code asks of it.** If your code uses one of its services, policies or middlewares by name, that goes on working. Otherwise, a policy that keeps people out would suddenly let them in.
+- **Changes that it makes to other parts of Strapi**, such as replacing a method of another plugin.
+
+The parts that Strapi can't do without are always on: the content manager, the Content-Type Builder, uploads, email, internationalization, and Users & Permissions.
 
 ## What can be different
 
 A section has to exist in your `config` folder or belong to a plugin, so that a typing mistake doesn't go unnoticed. These can't be different, because Strapi only reads them when it starts:
 
-- `server`, `database`, `middlewares`, `plugins` and `features`
+- `server`, `database`, `middlewares` and `features`
+- everything in `plugins`, except to [turn one off](#turn-a-plugin-off)
 - everything in `admin`, except `apiToken`, `forgotPassword`, `secrets` and `transfer`
 
 The plugin also refuses settings that would run a program or code on the server: `sendmail`, `path` and `args` for an email provider, and anything but placeholders such as `<%= url %>` in `admin.forgotPassword`.

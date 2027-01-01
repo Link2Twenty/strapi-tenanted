@@ -46,6 +46,7 @@ Each of these returns a tenant, or a list of them:
 | `isUnused`            | Whether the tenant has never worked. Deleting it then removes it straight away.                              |
 | `purgeAt`             | When a deleted tenant is removed for good, or `null`.                                                        |
 | `configPaths`         | Which [settings of their own](../../tenant-settings/) they have, without the values.                         |
+| `disabledPlugins`     | The names of plugins that are [off for this tenant](../../tenant-settings/#turn-a-plugin-off).               |
 | `createdAt`           | When it was created.                                                                                         |
 | `registrationUrl`     | Only after `POST /tenants`, for an `admin` without a password: the link to choose one. It isn't shown again. |
 
