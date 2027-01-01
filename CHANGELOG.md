@@ -2,6 +2,18 @@
 
 Notable changes to this plugin, newest first.
 
+## 0.3.0
+
+### Minor Changes
+
+- 3193dad: `npx strapi-tenanted init` sets a project up. It creates the control database and the two database users, saves the settings in `.env` and lets you create the root user. Nothing has to be added to `config/plugins` any more, because the plugin reads those settings from the environment.
+- 11de6fb: `backgroundWork` can allow a whole plugin, such as `{ 'plugin::my-plugin': true }`. Before, you had to find out which methods of its services do the work, and work that it started in another way couldn't be allowed. When a plugin is refused, the error now usually names it, and has the line to add.
+- df10c50: You can turn a plugin off for one tenant, on the **Tenants** page or with `plugins` in their `config`. Its API, permissions, scheduled jobs and listeners then stop for that tenant, and its content is kept. Put `strapi-tenanted` first in `config/plugins`, because a plugin that starts earlier can't be turned off. The API lists the ones that are off in `disabledPlugins`.
+
+### Patch Changes
+
+- 7f68c30: If a server stops while it's setting a tenant up, such as after a crash, you can try again after one minute instead of 15. The process that was preparing the tenant's database now stops with its server, so it can't get in the way of the next attempt.
+
 ## 0.2.0
 
 ### Minor Changes
