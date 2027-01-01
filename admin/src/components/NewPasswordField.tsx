@@ -4,20 +4,14 @@ import { Field, TextInput } from '@strapi/design-system';
 import { Eye, EyeStriked } from '@strapi/icons';
 
 // Hooks
-import { useIntl } from 'react-intl';
-
-// Helpers
-import en from '../translations/en.json';
-import { getTranslation } from '../utils/getTranslation';
+import { useTenantTranslate } from '../utils/useTenantTranslate';
 
 /**
  * Optional field for the password of someone else's new account. Submits its value as `password`. It
  * can be made visible, because whoever fills it in has to pass it on.
  */
 export const NewPasswordField = () => {
-  const { formatMessage } = useIntl();
-  const translate = (id: keyof typeof en) =>
-    formatMessage({ id: getTranslation(id), defaultMessage: en[id] });
+  const { translate } = useTenantTranslate();
 
   const [isVisible, setIsVisible] = useState(false);
 

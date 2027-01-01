@@ -8,11 +8,7 @@ import { readSettings, SettingsField } from './SettingsField';
 import { TextField } from './TextField';
 
 // Hooks
-import { useIntl } from 'react-intl';
-
-// Helpers
-import en from '../translations/en.json';
-import { getTranslation } from '../utils/getTranslation';
+import { useTenantTranslate } from '../utils/useTenantTranslate';
 
 // Types
 import type { NewTenant, Plugin } from '../utils/useTenants';
@@ -28,9 +24,7 @@ type CreateTenantModalProps = {
 const FORM_ID = 'strapi-tenanted-create';
 
 export const CreateTenantModal = ({ plugins, onClose, onCreate }: CreateTenantModalProps) => {
-  const { formatMessage } = useIntl();
-  const translate = (id: keyof typeof en) =>
-    formatMessage({ id: getTranslation(id), defaultMessage: en[id] });
+  const { formatMessage, translate } = useTenantTranslate();
 
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string>();

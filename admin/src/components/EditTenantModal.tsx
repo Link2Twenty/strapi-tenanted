@@ -6,11 +6,7 @@ import { addPlugins, PluginsField } from './PluginsField';
 import { readSettings, SettingsField } from './SettingsField';
 
 // Hooks
-import { useIntl } from 'react-intl';
-
-// Helpers
-import en from '../translations/en.json';
-import { getTranslation } from '../utils/getTranslation';
+import { useTenantTranslate } from '../utils/useTenantTranslate';
 
 // Types
 import type { Plugin, Tenant, TenantChanges } from '../utils/useTenants';
@@ -26,9 +22,7 @@ type EditTenantModalProps = {
 const FORM_ID = 'strapi-tenanted-edit';
 
 export const EditTenantModal = ({ tenant, plugins, onClose, onSave }: EditTenantModalProps) => {
-  const { formatMessage } = useIntl();
-  const translate = (id: keyof typeof en, values?: Record<string, string>) =>
-    formatMessage({ id: getTranslation(id), defaultMessage: en[id] }, values);
+  const { formatMessage, translate } = useTenantTranslate();
 
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string>();

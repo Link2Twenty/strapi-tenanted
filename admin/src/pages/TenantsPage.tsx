@@ -17,14 +17,12 @@ import {
 } from '@strapi/design-system';
 import { Plus, Trash } from '@strapi/icons';
 import { Layouts, Page, useNotification, useRBAC } from '@strapi/strapi/admin';
-import { useIntl } from 'react-intl';
 
 import { CreateTenantModal } from '../components/CreateTenantModal';
 import { EditTenantModal } from '../components/EditTenantModal';
 import { PERMISSIONS } from '../permissions';
-import en from '../translations/en.json';
-import { getTranslation } from '../utils/getTranslation';
 import { useTenants } from '../utils/useTenants';
+import { useTenantTranslate } from '../utils/useTenantTranslate';
 
 // Types
 import type { Tenant } from '../utils/useTenants';
@@ -54,7 +52,7 @@ const SETTLED: Tenant['status'][] = ['ready', 'paused', 'failed'];
 const COLUMNS = ['table.id', 'table.hostnames', 'table.status', 'table.actions'] as const;
 
 const TenantsPage = () => {
-  const { formatMessage, formatDate } = useIntl();
+  const { formatDate, formatMessage, translate } = useTenantTranslate();
   const { toggleNotification } = useNotification();
   const { allowedActions } = useRBAC(PERMISSIONS);
   const { tenants, problems, plugins, hasFailed, create, update, change, remove, open } =
@@ -63,9 +61,6 @@ const TenantsPage = () => {
   const [editing, setEditing] = useState<Tenant>();
   const [deleting, setDeleting] = useState<Tenant>();
   const [busyId, setBusyId] = useState<string>();
-
-  const translate = (id: keyof typeof en, values?: Record<string, string>) =>
-    formatMessage({ id: getTranslation(id), defaultMessage: en[id] }, values);
 
   const perform = async (id: string, action: () => Promise<void>) => {
     setBusyId(id);
