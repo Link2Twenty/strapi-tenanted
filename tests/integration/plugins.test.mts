@@ -147,6 +147,24 @@ describe('A plugin that is off for one tenant', () => {
     assert.deepEqual(letIn, ['globex']);
   });
 
+  it('can be told to allow its work after a request, and the error says how', async () => {
+    const { late, writeLater } = app.strapi.plugin('diary').service('log') as any;
+    late.isOn = true;
+    try {
+      await app.handleRequest('globex', () => writeLater('service'));
+      for (let tries = 0; late.errors.length === 0; tries += 1) {
+        assert.ok(tries < 100, 'It was not refused');
+        await sleep(20);
+      }
+    } finally {
+      late.isOn = false;
+    }
+    assert.match(
+      late.errors[0],
+      /the tenant "globex".*backgroundWork: \{ 'plugin::diary': true \}/
+    );
+  });
+
   it('can change while Strapi runs, also for a job that was already planned', async () => {
     assert.equal(await statusOf('globex', '/api/diary/plan', { method: 'POST' }), 200);
     await invoke('globex:diary-planned');

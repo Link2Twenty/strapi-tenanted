@@ -22,6 +22,21 @@ export const isolateDatabase = (strapi: Core.Strapi, tenancy: Tenancy) => {
     set: (_target, key, value) => Reflect.set(tenancy.getConnection(), key, value),
   });
 
+  const query = db.query.bind(db);
+  db.query = ((uid) => {
+    tenancy.noteCaller();
+    return query(uid);
+  }) as typeof db.query;
+  Object.defineProperty(strapi, 'documents', {
+    configurable: true,
+    value: new Proxy(strapi.documents, {
+      apply(target, self, args) {
+        tenancy.noteCaller();
+        return Reflect.apply(target, self, args);
+      },
+    }),
+  });
+
   // Code that connects by itself reads these, such as a plugin that makes backups. It is the same object
   // as in strapi.config, so this covers both.
   const { connection } = db.config;

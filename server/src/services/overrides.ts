@@ -1,4 +1,4 @@
-import { ALWAYS_ON } from '../isolation/plugins';
+import { ALWAYS_ON } from '../utils/always-on';
 import { decryptJson } from '../utils/encryption';
 import { RequestError } from '../utils/errors';
 import { getService } from '../utils/get-service';

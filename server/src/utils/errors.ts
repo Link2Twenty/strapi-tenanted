@@ -12,13 +12,18 @@ export class TenantRequiredError extends Error {
 
 /** Something carried on after the request or job that it belongs to was over */
 export class TenantEndedError extends Error {
-  constructor(tenantId?: string) {
+  /** @param plugin - whose code it was, if that is known */
+  constructor(tenantId?: string, plugin?: string) {
     super(
       `Refused to use ${tenantId ? `the tenant "${tenantId}"` : 'the control database'}, because the ` +
         'request or job that this code started in is over, so it could be working for another tenant by ' +
         'now. Wait for the work to finish, or wrap each piece of it in ' +
         `strapi.service('plugin::strapi-tenanted.tenancy').bind(callback) when it is asked for. ` +
-        `If a plugin does this, "backgroundWork" in the config of strapi-tenanted can allow it.`
+        (plugin
+          ? `This was the plugin "${plugin}". If it only works for that tenant then, and not through a ` +
+            `queue for everyone, allow it with backgroundWork: { 'plugin::${plugin}': true } in the ` +
+            'config of strapi-tenanted.'
+          : `If a plugin does this, "backgroundWork" in the config of strapi-tenanted can allow it.`)
     );
     this.name = 'TenantEndedError';
   }

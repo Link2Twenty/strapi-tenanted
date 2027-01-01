@@ -38,18 +38,31 @@ A bound function can run at any time. It doesn't take part in a transaction that
 
 ### Work of a plugin
 
-If a plugin doesn't wait for its own work, you can't change its code. The log then has a `TenantEndedError`, which says where it comes from. List the method that does the work, by service:
+If a plugin doesn't wait for its own work, you can't change its code. The log then has a `TenantEndedError`. It usually names the plugin, and has the line to add to `config/plugins.ts`:
 
 ```ts
+// Put this one first, because it has to start before the plugins in the list
 'strapi-tenanted': {
   config: {
     // ...
-    backgroundWork: { 'plugin::my-plugin.log': ['create'] },
+    backgroundWork: { 'plugin::my-plugin': true },
   },
 },
 ```
 
-It can then finish for the tenant of the request that called it. **Don't list a method that works through a queue for everyone.** It could use the wrong tenant.
+What the plugin starts for a tenant can then go on for that tenant, whether it's in a request, a service or a lifecycle hook. Your own code still has to use `bind`.
+
+<Note type="warning">
+
+**Don't allow a plugin that works through one queue for everyone.** It could save something of one tenant in the database of another. Nothing can tell those two kinds of plugins apart, which is why this isn't on by default. To find out, use the plugin at two tenants at the same time, and look at what it saved for each.
+
+</Note>
+
+To allow less, list only the methods that do the work, by service. This also works for your own services and for Strapi's plugins:
+
+```ts
+backgroundWork: { 'plugin::my-plugin.log': ['create'] },
+```
 
 ## Queues
 

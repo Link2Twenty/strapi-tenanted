@@ -10,29 +10,48 @@ const note = (by: string) =>
 
 const isCourse = ({ uid }) => uid === COURSE;
 
+/** What to do without waiting for it, for the tests about that. It goes wrong if the tenant can't be used */
+const late = { isOn: false, errors: [] as string[] };
+const writeLater = (by: string) => {
+  if (!late.isOn) return;
+  setTimeout(() => {
+    strapi.db
+      .query('plugin::diary.page')
+      .create({ data: { text: by } })
+      .catch((error: Error) => late.errors.push(error.message));
+  }, 50);
+};
+
 /** Written as a class, like some plugins do */
 class Subscriber {
   models = [COURSE];
 
   afterCreate() {
     note('lifecycle of a class');
+    writeLater('lifecycle of a class');
   }
 }
 
 const onCreate = async (info) => {
-  if (isCourse(info)) note('event');
+  if (!isCourse(info)) return;
+  note('event');
+  writeLater('event');
 };
 const onCreateUntilRemoved = async () => note('removed event');
 
 export default {
   register({ strapi }) {
     strapi.documents.use((ctx, next) => {
-      if (isCourse(ctx) && ctx.action === 'create') note('document service');
+      if (isCourse(ctx) && ctx.action === 'create') {
+        note('document service');
+        writeLater('document service');
+      }
       return next();
     });
     strapi.server.use(async (ctx, next) => {
       await next();
       ctx.set('X-Diary', 'on');
+      if (ctx.path === '/api/diary/pages') writeLater('middleware');
     });
     strapi.server.routes({
       type: 'content-api',
@@ -87,12 +106,15 @@ export default {
   },
 
   services: {
-    log: () => ({ heard }),
+    log: () => ({ heard, late, writeLater }),
   },
 
   controllers: {
     pages: {
-      find: answer,
+      find(ctx) {
+        writeLater('route');
+        answer(ctx);
+      },
       // Plans something for later, for one tenant
       plan(ctx) {
         strapi.cron.add({
