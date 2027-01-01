@@ -1,3 +1,5 @@
+import { startsEarlier } from '../utils/starts-earlier';
+
 import type { Core } from '@strapi/strapi';
 import type { PluginConfig } from '../config';
 import type { Tenant } from '../services/registry';
@@ -190,15 +192,13 @@ export const isolateMemory = (strapi: Core.Strapi, tenancy: Tenancy) => {
   );
   const isIn = (uid: string, namespace: string) => uid.startsWith(`${namespace}.`);
 
-  const names = Object.keys(strapi.plugins);
   for (const namespace of separateMemory) {
     if (!registries.some((registry) => registry.keys().some((uid) => isIn(uid, namespace)))) {
       throw new Error(
         `strapi-tenanted can't find "${namespace}" from "separateMemory" in this app, or it has no services`
       );
     }
-    const position = names.indexOf(namespace.replace('plugin::', ''));
-    if (position !== -1 && position < names.indexOf('strapi-tenanted')) {
+    if (startsEarlier(strapi, namespace.replace('plugin::', ''))) {
       throw new Error(
         `"${namespace}" from "separateMemory" starts before strapi-tenanted, so it could already hold on to services for everyone. Put strapi-tenanted first in config/plugins. It doesn't work for Strapi's own plugins`
       );

@@ -57,7 +57,8 @@ const TenantsPage = () => {
   const { formatMessage, formatDate } = useIntl();
   const { toggleNotification } = useNotification();
   const { allowedActions } = useRBAC(PERMISSIONS);
-  const { tenants, problems, hasFailed, create, update, change, remove, open } = useTenants();
+  const { tenants, problems, plugins, hasFailed, create, update, change, remove, open } =
+    useTenants();
   const [isCreating, setIsCreating] = useState(false);
   const [editing, setEditing] = useState<Tenant>();
   const [deleting, setDeleting] = useState<Tenant>();
@@ -238,12 +239,19 @@ const TenantsPage = () => {
       </Dialog.Root>
       {editing && (
         <EditTenantModal
+          plugins={plugins}
           tenant={editing}
           onClose={() => setEditing(undefined)}
           onSave={(changes) => update(editing.id, changes)}
         />
       )}
-      {isCreating && <CreateTenantModal onClose={() => setIsCreating(false)} onCreate={create} />}
+      {isCreating && (
+        <CreateTenantModal
+          plugins={plugins}
+          onClose={() => setIsCreating(false)}
+          onCreate={create}
+        />
+      )}
     </Page.Main>
   );
 };

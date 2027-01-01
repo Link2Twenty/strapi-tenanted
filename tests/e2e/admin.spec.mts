@@ -245,6 +245,35 @@ test('gives a tenant settings of their own', async ({ page }) => {
   await expect(page.getByText('from-their-old-strapi')).toHaveCount(0);
 });
 
+test('turns a plugin off for one tenant, and on again', async ({ page }) => {
+  const ask = (tenant: string) =>
+    page.request.post('http://127.0.0.1:14339/graphql', {
+      headers: { host: `${tenant}.localhost:14339` },
+      data: { query: '{ __typename }' },
+    });
+  await openAsRoot(page);
+  const dialog = page.getByRole('dialog');
+  const graphql = dialog.getByRole('group', { name: 'Plugins' }).getByRole('checkbox', {
+    name: 'GraphQL',
+  });
+  const edit = () => tenantRow(page, 'acme').getByRole('button', { name: 'Edit' }).click();
+
+  await edit();
+  await graphql.uncheck();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await ask('acme')).status()).toBe(404);
+
+  await edit();
+  await expect(graphql).not.toBeChecked();
+  // It has a checkbox, so it isn't listed as a setting as well
+  await expect(dialog.getByText('plugins.graphql')).toHaveCount(0);
+  await graphql.check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await ask('acme')).status()).toBe(200);
+});
+
 test('can continue with a tenant when the server that was setting it up stopped', async ({
   page,
 }) => {

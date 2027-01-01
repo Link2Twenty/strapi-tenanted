@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { Button, Flex, Modal, Typography } from '@strapi/design-system';
 import { HostnameFields, readHostnames } from './HostnameFields';
+import { addPlugins, PluginsField } from './PluginsField';
 import { readSettings, SettingsField } from './SettingsField';
 
 // Hooks
@@ -12,17 +13,19 @@ import en from '../translations/en.json';
 import { getTranslation } from '../utils/getTranslation';
 
 // Types
-import type { Tenant, TenantChanges } from '../utils/useTenants';
+import type { Plugin, Tenant, TenantChanges } from '../utils/useTenants';
 
 type EditTenantModalProps = {
   tenant: Tenant;
+  /** The ones that can be turned off for a tenant */
+  plugins: Plugin[];
   onClose: () => void;
   onSave: (changes: TenantChanges) => Promise<void>;
 };
 
 const FORM_ID = 'strapi-tenanted-edit';
 
-export const EditTenantModal = ({ tenant, onClose, onSave }: EditTenantModalProps) => {
+export const EditTenantModal = ({ tenant, plugins, onClose, onSave }: EditTenantModalProps) => {
   const { formatMessage } = useIntl();
   const translate = (id: keyof typeof en, values?: Record<string, string>) =>
     formatMessage({ id: getTranslation(id), defaultMessage: en[id] }, values);
@@ -39,7 +42,10 @@ export const EditTenantModal = ({ tenant, onClose, onSave }: EditTenantModalProp
     try {
       await onSave({
         ...readHostnames(form),
-        ...readSettings(form, translate('form.settings_error')),
+        ...addPlugins(readSettings(form, translate('form.settings_error')), form, {
+          plugins,
+          disabled: tenant.disabledPlugins,
+        }),
       });
       onClose();
     } catch (reason) {
@@ -59,6 +65,7 @@ export const EditTenantModal = ({ tenant, onClose, onSave }: EditTenantModalProp
             <Flex direction="column" alignItems="stretch" gap={4}>
               <Typography>{translate('edit.instruction')}</Typography>
               <HostnameFields {...tenant} />
+              <PluginsField plugins={plugins} disabled={tenant.disabledPlugins} />
               <SettingsField hint="form.settings_change_hint" paths={tenant.configPaths} />
               {error && (
                 <Typography textColor="danger600" role="alert">

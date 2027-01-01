@@ -63,6 +63,8 @@ export type TenantDetails = Hostnames & {
   purgeAt: string | null;
   /** Which settings the tenant has instead of the shared ones. Not their values, which can be secret */
   configPaths: string[];
+  /** The plugins that are off for this tenant */
+  disabledPlugins: string[];
   createdAt: string;
 };
 
@@ -137,6 +139,7 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
       .findMany({ where: { tenantId: { $in: ids } }, orderBy: { id: 'asc' } });
     return rows.map((row) => {
       const { tenantId: id, state, error, isUnused, purgeAt, createdAt, updatedAt } = row;
+      const config = readConfig(row);
       // The main one was added first
       const [hostname, ...associatedHostnames] = all
         .filter(({ tenantId }) => tenantId === id)
@@ -150,7 +153,8 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
         isInterrupted: state === 'provisioning' && new Date(updatedAt) < getAbandonedDate(),
         isUnused: isUnused === true,
         purgeAt: purgeAt ? new Date(purgeAt).toISOString() : null,
-        configPaths: overrides.listPaths(readConfig(row)),
+        configPaths: overrides.listPaths(config),
+        disabledPlugins: overrides.listDisabledPlugins(config),
         createdAt,
       };
     });

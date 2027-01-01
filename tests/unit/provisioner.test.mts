@@ -53,6 +53,7 @@ describe('Creating tenants', () => {
       isUnused: false,
       purgeAt: null,
       configPaths: [],
+      disabledPlugins: [],
     });
     assert.equal(await app.request(hostOf('acme')), 200);
   });

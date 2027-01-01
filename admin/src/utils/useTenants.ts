@@ -28,7 +28,11 @@ export type Tenant = Hostnames & {
   purgeAt: string | null;
   /** Which settings it has instead of the shared ones */
   configPaths: string[];
+  /** The plugins that are off for this tenant */
+  disabledPlugins: string[];
 };
+
+export type Plugin = { name: string; displayName: string };
 
 export type NewTenant = TenantChanges & {
   id: string;
@@ -42,6 +46,7 @@ export const useTenants = () => {
   const { get, post, put, del } = useFetchClient();
   const [tenants, setTenants] = useState<Tenant[]>();
   const [problems, setProblems] = useState<Record<string, string>>({});
+  const [plugins, setPlugins] = useState<Plugin[]>([]);
   const [hasFailed, setHasFailed] = useState(false);
 
   const reload = useCallback(async () => {
@@ -57,6 +62,13 @@ export const useTenants = () => {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useEffect(() => {
+    get<{ data: Plugin[] }>(`/${PLUGIN_ID}/plugins`)
+      .then(({ data }) => setPlugins(data.data))
+      // The rest of a tenant can still be changed
+      .catch(() => setPlugins([]));
+  }, [get]);
 
   // Nothing is working on one that was interrupted, so there is nothing to wait for
   const isBusy =
@@ -113,5 +125,5 @@ export const useTenants = () => {
     return data.data.url;
   };
 
-  return { tenants, problems, hasFailed, create, update, change, remove, open };
+  return { tenants, problems, plugins, hasFailed, create, update, change, remove, open };
 };

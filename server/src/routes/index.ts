@@ -19,6 +19,8 @@ const adminRoutes = [
   ...routes,
   // Signing in to a tenant only makes sense in a browser
   { method: 'POST', path: '/tenants/:id/open', action: 'open', permission: 'open' },
+  // To choose from in the form for a tenant
+  { method: 'GET', path: '/plugins', action: 'findPlugins', permission: 'read' },
   { method: 'GET', path: '/problems', action: 'findProblems', permission: 'read' },
 ];
 

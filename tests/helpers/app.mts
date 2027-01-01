@@ -272,7 +272,11 @@ export const createApp = async ({
     admin: {
       routes: {
         admin: {
-          routes: [{ handler: 'authentication.registerAdmin' }, { handler: 'admin.debugDump' }],
+          routes: [
+            { handler: 'authentication.registerAdmin' },
+            { handler: 'admin.debugDump' },
+            { handler: 'authenticated-user.getOwnPermissions' },
+          ],
         },
       },
     },
@@ -282,7 +286,13 @@ export const createApp = async ({
       return this.config.get('dirs');
     },
     server: {
-      app: { middleware, keys: ['key-a', 'key-b'] },
+      app: {
+        middleware,
+        keys: ['key-a', 'key-b'],
+        use: (handler: Middleware) => middleware.push(handler),
+      },
+      routes() {},
+      router: { register() {} },
       httpServer: Object.assign(new EventEmitter(), { listening: load }),
       use: (handler: Middleware) => middleware.push(handler),
     },
@@ -309,7 +319,12 @@ export const createApp = async ({
       add: (tasks: Tasks) => Object.assign(jobs, tasks),
       remove: (name: string) => delete jobs[name],
     },
+    documents: { use() {} },
+    requestContext: { get: () => undefined },
     eventHub: {
+      on() {},
+      off() {},
+      unsubscribe() {},
       subscribe: (subscriber: Method) => subscribers.push(subscriber),
       async emit(event: string, info: unknown) {
         for (const subscriber of subscribers) await subscriber(event, info);
@@ -324,6 +339,8 @@ export const createApp = async ({
         webhookRunner: runner,
         webhookStore: store,
         middlewares: { extend() {} },
+        modules: { getAll: () => ({}) },
+        auth: { authenticate() {}, register() {} },
       })[name as 'services'],
     service(uid: string) {
       if (uid.startsWith(PLUGIN)) {
@@ -337,6 +354,7 @@ export const createApp = async ({
         'admin::auth': adminAuth,
         'admin::permission': {
           actionProvider: { registerMany: (list: typeof actions) => actions.push(...list) },
+          engine: { hooks: { 'before-format::validate.permission': { register() {} } } },
           findUserPermissions: async ({ id }: { id: string }) => permissions[id] ?? [],
         },
         'admin::role': { getSuperAdmin: async () => ({ id: 1 }) },

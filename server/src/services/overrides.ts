@@ -1,6 +1,8 @@
+import { ALWAYS_ON } from '../isolation/plugins';
 import { decryptJson } from '../utils/encryption';
 import { RequestError } from '../utils/errors';
 import { getService } from '../utils/get-service';
+import { startsEarlier } from '../utils/starts-earlier';
 import { isRecord } from '../utils/validation';
 
 import type { Core } from '@strapi/strapi';
@@ -10,7 +12,7 @@ import type { Tenant } from './registry';
 export const USERS_JWT_SECRET = 'plugin::users-permissions.jwtSecret';
 
 // Strapi reads these once, when it starts, and it only starts once for all tenants
-const STARTUP_SECTIONS = ['server', 'database', 'middlewares', 'plugins', 'features'];
+const STARTUP_SECTIONS = ['server', 'database', 'middlewares', 'features'];
 const PLUGIN_SECTION = 'plugin::strapi-tenanted';
 // The rest of the admin config is either read at startup too, or comes from the hostname
 const ADMIN_KEYS = ['apiToken', 'forgotPassword', 'secrets', 'transfer'];
@@ -110,8 +112,41 @@ const createOverrides = ({ strapi }: { strapi: Core.Strapi }) => {
     if (!isRecord(value)) refuse('It must be an object');
   };
 
+  /**
+   * Strapi reads config/plugins once as well, but a plugin can be turned off for a tenant. This only looks
+   * at the ones that were sent, because one from before can have been uninstalled since.
+   */
+  const assertPlugins = (plugins: unknown, sent: unknown) => {
+    if (plugins === undefined) return;
+    if (!isRecord(plugins)) throw new RequestError(400, '"config.plugins" must be an object');
+    for (const [name, settings] of Object.entries(plugins)) {
+      if (!isRecord(sent) || !Object.hasOwn(sent, name)) continue;
+      const refuse = (reason: string) => {
+        throw new RequestError(400, `"config" can't change "plugins.${name}". ${reason}`);
+      };
+      if (ALWAYS_ON.includes(name)) refuse('It has to be on for every tenant');
+      if (!Object.hasOwn(strapi.plugins, name)) refuse('This app has no such plugin on its server');
+      if (
+        !isRecord(settings) ||
+        Object.keys(settings).some((key) => key !== 'enabled') ||
+        typeof settings.enabled !== 'boolean'
+      ) {
+        refuse(
+          `It can only have "enabled", which is true or false. Other settings go in "plugin::${name}"`
+        );
+      }
+      if (startsEarlier(strapi, name)) {
+        refuse(
+          'It starts before strapi-tenanted, so it could go on working for this tenant. Put strapi-tenanted first in config/plugins'
+        );
+      }
+    }
+  };
+
   const assertAllowed = (config: ConfigOverrides) => {
-    for (const [name, value] of Object.entries(config)) assertSection(name, value);
+    for (const [name, value] of Object.entries(config)) {
+      if (name !== 'plugins') assertSection(name, value);
+    }
 
     const admin = Object.keys((config.admin as object) ?? {});
     const refused = admin.find((key) => !ADMIN_KEYS.includes(key));
@@ -167,9 +202,26 @@ const createOverrides = ({ strapi }: { strapi: Core.Strapi }) => {
   };
 
   return {
+    /** The plugins that can be turned off for a tenant */
+    listPlugins: (): { name: string; displayName: string }[] =>
+      Object.keys(strapi.plugins)
+        .filter((name) => !ALWAYS_ON.includes(name) && !startsEarlier(strapi, name))
+        .map((name) => ({
+          name,
+          displayName: strapi.config.get(`enabledPlugins.${name}.info.displayName`) ?? name,
+        })),
+
+    listDisabledPlugins: ({ plugins }: ConfigOverrides): string[] =>
+      isRecord(plugins)
+        ? Object.keys(plugins)
+            .filter((name) => read(plugins[name], 'enabled') === false)
+            .sort()
+        : [],
+
     /** The settings after a change, which is what the tenant had with what was sent on top */
     change(tenantId: string, current: ConfigOverrides, changes: ConfigOverrides): ConfigOverrides {
       const config = patch(current, changes) as ConfigOverrides;
+      assertPlugins(config.plugins, changes.plugins);
       assertAllowed(config);
       assertOwnSecret(config, tenantId);
       return config;

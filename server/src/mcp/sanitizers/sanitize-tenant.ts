@@ -16,5 +16,6 @@ export const sanitizeTenant = (tenant: TenantDetails) => ({
   isUnused: tenant.isUnused,
   purgeAt: tenant.purgeAt,
   configPaths: tenant.configPaths,
+  disabledPlugins: tenant.disabledPlugins,
   createdAt: new Date(tenant.createdAt).toISOString(),
 });
