@@ -21,22 +21,7 @@ const createCode = `curl \\
     }
   }'`;
 
-const installCode = 'npm install strapi-tenanted';
-
-const enableCode = `export default ({ env }) => ({
-  'strapi-tenanted': {
-    enabled: true,
-    config: {
-      controlHostnames: ['root.example.com'],
-      provisioning: {
-        connection: {
-          user: 'provisioner',
-          password: env('PROVISIONER_PASSWORD'),
-        },
-      },
-    },
-  },
-});`;
+const installCode = 'npm install strapi-tenanted\nnpx strapi-tenanted init';
 ---
 
 <Base
@@ -219,39 +204,27 @@ const enableCode = `export default ({ env }) => ({
             Strapi. Paid features aren’t supported.
           </p>
           <p>
-            This is the short version. <a href={url('docs/getting-started/')}>Getting started</a> has every
-            step, and the SQL that you need.
+            This is the short version. <a href={url('docs/getting-started/')}>Getting started</a> also says what to
+            do before you go live.
           </p>
         </div>
         <ol>
           <li>
-            <h3>Install the plugin</h3>
+            <h3>Install the plugin and set it up</h3>
             <Code code={installCode} lang="bash" themes={themes} />
-          </li>
-          <li>
-            <h3>Prepare the database</h3>
             <p>
-              Create a <a href={url('docs/getting-started/#prepare-the-database')}
-                >control database, and a user that can create the others</a
-              >.
+              It asks for a database user that can create others, prepares your database server and
+              creates the root user. You can also do this <a href={url('docs/getting-started/#by-hand')}>by hand</a>.
             </p>
           </li>
           <li>
-            <h3>Turn it on in <code>config/plugins.ts</code></h3>
-            <Code code={enableCode} lang="ts" themes={themes} />
-          </li>
-          <li>
-            <h3>Create the root user and start Strapi</h3>
-            <Code
-              code={'npm run build\nSTRAPI_TENANT=control npx strapi admin:create-user\nnpm run start'}
-              lang="bash"
-              themes={themes}
-            />
+            <h3>Start Strapi</h3>
+            <Code code="npm run develop" lang="bash" themes={themes} />
           </li>
           <li>
             <h3>Create your first tenant</h3>
             <p>
-              Sign in at root.example.com, and click <b>Create a tenant</b> on the <b>Tenants</b> page.
+              Sign in at the address that it gave you, and click <b>Create a tenant</b> on the <b>Tenants</b> page.
             </p>
           </li>
         </ol>

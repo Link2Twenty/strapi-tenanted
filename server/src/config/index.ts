@@ -102,9 +102,19 @@ const isHost = (value: unknown): boolean =>
   new URL(`http://${value}`).port === '';
 
 const config: Plugin.LoadedPlugin['config'] = {
-  default: {
-    controlHostnames: [],
-    provisioning: { databasePrefix: 'tenant-', maxMinutes: 10 },
+  // The ones from the environment are what "strapi-tenanted init" saves. config/plugins wins from them
+  default: ({ env }) => ({
+    controlHostnames: env.array('TENANTED_CONTROL_HOSTNAMES', []),
+    provisioning: {
+      databasePrefix: env('TENANTED_DATABASE_PREFIX', 'tenant-'),
+      maxMinutes: 10,
+      ...(env('TENANTED_PROVISIONER_USERNAME') && {
+        connection: {
+          user: env('TENANTED_PROVISIONER_USERNAME'),
+          password: env('TENANTED_PROVISIONER_PASSWORD'),
+        },
+      }),
+    },
     uploads: { directory: 'tenants' },
     rootSessionHours: 4,
     keepDeletedForDays: 30,
@@ -117,10 +127,12 @@ const config: Plugin.LoadedPlugin['config'] = {
     backgroundWork: {},
     pathsWithoutTenant: [],
     allowedPrivateHosts: [],
-  },
+  }),
   validator(config) {
     if (validateHostnames(config.controlHostnames, '"controlHostnames"').length === 0) {
-      throw new Error('"controlHostnames" needs at least one hostname');
+      throw new Error(
+        '"controlHostnames" needs at least one hostname. Run "npx strapi-tenanted init" to set everything up'
+      );
     }
 
     const { internalKey } = config;

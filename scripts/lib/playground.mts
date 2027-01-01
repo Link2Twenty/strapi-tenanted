@@ -63,7 +63,7 @@ const newestChange = (target: string): number => {
 const BUNDLES = {
   server: ['index.js', 'index.mjs'],
   admin: ['index.js', 'index.mjs'],
-  cli: ['strapi-tenanted.mjs'],
+  cli: ['init.mjs', 'strapi-tenanted.mjs'],
 };
 
 const isBundleStale = ([name, files]: [string, string[]]) => {

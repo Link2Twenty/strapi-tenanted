@@ -20,6 +20,14 @@ export default ({ env }) => ({
 });
 ```
 
+These can also come from the environment, which is where [`npx strapi-tenanted init`](../getting-started/#set-it-up) saves them. What is in `config/plugins.ts` wins:
+
+| Variable                                                            | Setting                       |
+| ------------------------------------------------------------------- | ----------------------------- |
+| `TENANTED_CONTROL_HOSTNAMES`, with commas between them              | `controlHostnames`            |
+| `TENANTED_PROVISIONER_USERNAME` and `TENANTED_PROVISIONER_PASSWORD` | `provisioning.connection`     |
+| `TENANTED_DATABASE_PREFIX`                                          | `provisioning.databasePrefix` |
+
 ## Where tenants are
 
 | Setting            | What it does                                                                                              |
