@@ -27,6 +27,25 @@ describe('Config', () => {
     assert.throws(() => validate({ controlHostnames: ['https://root.test'] }), /not a hostname/);
   });
 
+  it('refuses a setting that it does not have, such as a misspelled one', () => {
+    assert.throws(
+      () => validate({ seperateMemory: ['plugin::memo'] }),
+      /no setting "seperateMemory"\. It has .*"separateMemory"/
+    );
+    const { provisioning, uploads } = readDefaults();
+    assert.throws(
+      () => validate({ provisioning: { ...provisioning, prefix: 'shop-' } }),
+      /no setting "provisioning\.prefix"\. It has .*"provisioning\.databasePrefix"/
+    );
+    assert.throws(
+      () => validate({ uploads: { ...uploads, teardown: () => {} } }),
+      /no setting "uploads\.teardown"\. It has .*"uploads\.tearDown"/
+    );
+    // These belong to the database driver and its pool, which have many more
+    validate({ provisioning: { ...provisioning, connection: { socketPath: '/tmp/mysql.sock' } } });
+    validate({ pool: { min: 0, max: 5, idleTimeoutMillis: 1000 } });
+  });
+
   it('takes what "strapi-tenanted init" saved from the environment', () => {
     assert.deepEqual(readDefaults().controlHostnames, []);
     assert.deepEqual(readDefaults().provisioning, { databasePrefix: 'tenant-', maxMinutes: 10 });
