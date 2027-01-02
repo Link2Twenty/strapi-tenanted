@@ -19,7 +19,12 @@ const tenantOutputSchema = z.object({
     .describe(
       'Other hostnames that belong to the tenant, such as the one of their website. Only for looking the tenant up: Strapi does not answer on them.'
     ),
-  error: z.string().nullable().describe('Why the last attempt to set up or remove it failed.'),
+  error: z
+    .string()
+    .nullable()
+    .describe(
+      'Why the last attempt to set up or remove it failed, or to update it after a change. It keeps running after the last of these.'
+    ),
   isUnused: z.boolean().describe('True until the tenant has been ready once.'),
   purgeAt: z
     .string()

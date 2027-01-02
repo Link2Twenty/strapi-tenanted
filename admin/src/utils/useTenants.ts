@@ -22,6 +22,8 @@ export type Tenant = Hostnames & {
   error: string | null;
   /** Whether a server started to set it up, but never finished */
   isInterrupted: boolean;
+  /** Whether a server is still updating it after a change, while it keeps running */
+  isUpdating: boolean;
   /** Whether it has never been ready. Deleting it then removes it straight away */
   isUnused: boolean;
   /** When a deleted tenant is removed for good */
@@ -73,8 +75,8 @@ export const useTenants = () => {
   // Nothing is working on one that was interrupted, so there is nothing to wait for
   const isBusy =
     tenants?.some(
-      ({ status, isInterrupted }) =>
-        (status === 'provisioning' && !isInterrupted) || status === 'purging'
+      ({ status, isInterrupted, isUpdating }) =>
+        (status === 'provisioning' && !isInterrupted) || status === 'purging' || isUpdating
     ) ?? false;
   useEffect(() => {
     if (!isBusy) return;

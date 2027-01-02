@@ -40,14 +40,20 @@ const STATUS_VARIANTS = {
 const CHANGES = {
   provisioning: undefined,
   ready: { action: 'pause', permission: 'canPause' },
-  failed: { action: 'retry', permission: 'canCreate' },
+  failed: undefined,
   paused: { action: 'resume', permission: 'canPause' },
   deleted: { action: 'restore', permission: 'canDelete' },
   purging: undefined,
 } as const satisfies Record<Tenant['status'], object | undefined>;
 
+const RETRY = { action: 'retry', permission: 'canCreate' } as const;
+
 /** While a tenant is in one of these, it can be edited and deleted */
 const SETTLED: Tenant['status'][] = ['ready', 'paused', 'failed'];
+
+/** Setting it up failed or was interrupted, or it runs but couldn't be updated after a change */
+const canRetry = ({ status, error, isInterrupted, isUpdating }: Tenant) =>
+  isInterrupted || (SETTLED.includes(status) && error !== null && !isUpdating);
 
 const COLUMNS = ['table.id', 'table.hostnames', 'table.status', 'table.actions'] as const;
 
@@ -80,8 +86,8 @@ const TenantsPage = () => {
   if (!tenants) return <Page.Loading />;
 
   const renderActions = (tenant: Tenant) => {
-    const { id, status, isInterrupted } = tenant;
-    const next = CHANGES[isInterrupted ? 'failed' : status];
+    const { id, status } = tenant;
+    const changes = [canRetry(tenant) ? RETRY : undefined, CHANGES[status]];
     const isBusy = busyId === id;
 
     return (
@@ -101,15 +107,20 @@ const TenantsPage = () => {
             {translate('action.edit')}
           </Button>
         )}
-        {next && allowedActions[next.permission] && (
-          <Button
-            variant="tertiary"
-            size="S"
-            disabled={isBusy}
-            onClick={() => perform(id, () => change(id, next.action))}
-          >
-            {translate(`action.${next.action}`)}
-          </Button>
+        {changes.map(
+          (next) =>
+            next &&
+            allowedActions[next.permission] && (
+              <Button
+                key={next.action}
+                variant="tertiary"
+                size="S"
+                disabled={isBusy}
+                onClick={() => perform(id, () => change(id, next.action))}
+              >
+                {translate(`action.${next.action}`)}
+              </Button>
+            )
         )}
         {SETTLED.includes(status) && allowedActions.canDelete && (
           <Button
@@ -125,10 +136,13 @@ const TenantsPage = () => {
     );
   };
 
-  const renderStatus = ({ id, status, error, isInterrupted, purgeAt }: Tenant) => {
-    const isBroken = status === 'ready' && id in problems;
+  const renderStatus = ({ id, status, error, isInterrupted, isUpdating, purgeAt }: Tenant) => {
+    // With an error, it runs. Only its last change wasn't finished
+    const isBroken = status === 'ready' && id in problems && error === null;
     // The others can have a problem that is over by now
-    const reason = error ?? ((isBroken || isInterrupted) && problems[id]);
+    const reason = isUpdating
+      ? undefined
+      : (error ?? ((isBroken || isInterrupted) && problems[id]));
     const label = isInterrupted ? 'interrupted' : isBroken ? 'broken' : status;
 
     return (
@@ -141,6 +155,11 @@ const TenantsPage = () => {
         {status === 'deleted' && purgeAt && (
           <Typography variant="pi" textColor="neutral600">
             {translate('status.purge_at', { date: formatDate(purgeAt, { dateStyle: 'long' }) })}
+          </Typography>
+        )}
+        {isUpdating && (
+          <Typography variant="pi" textColor="neutral600">
+            {translate('status.updating')}
           </Typography>
         )}
         {reason && (

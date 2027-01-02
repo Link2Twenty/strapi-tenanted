@@ -293,6 +293,27 @@ test('can continue with a tenant when the server that was setting it up stopped'
   await expect(row.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 });
 
+test('can finish a change that the app could not handle', async ({ page }) => {
+  await withRoot((connection) =>
+    connection.query(
+      "UPDATE `e2e-root`.strapi_tenanted_tenants SET error = 'bootstrap failed' WHERE tenant_id = 'initech'"
+    )
+  );
+  await openAsRoot(page);
+  const row = tenantRow(page, 'initech');
+  await expect(row.getByText('bootstrap failed')).toBeVisible();
+  // It works, so it can still be opened
+  await expect(row.getByText('Ready')).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Open' })).toBeVisible();
+
+  await row.getByRole('button', { name: 'Try again' }).click();
+  await expect(row.getByText('Updating after a change')).toBeVisible();
+  // The page notices by itself that it is done
+  await expect(row.getByText('Updating after a change')).toHaveCount(0, { timeout: 30_000 });
+  await expect(row.getByText('bootstrap failed')).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
 test('says which tenant does not work', async ({ page }) => {
   await withRoot((connection) => connection.query('DROP TABLE `e2e-hooli`.strapi_database_schema'));
   await openAsRoot(page);

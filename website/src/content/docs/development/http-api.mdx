@@ -15,19 +15,21 @@ A successful response has this shape:
 
 ## Tenants
 
-| Endpoint                    | Body                                                      | What it does                                                        |
-| --------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------- |
-| `GET /tenants`              |                                                           | Lists all tenants.                                                  |
-| `GET /tenants/:id`          |                                                           | Shows one tenant.                                                   |
-| `POST /tenants`             | The [fields](../../creating-tenants/#fields)              | Creates a tenant.                                                   |
-| `PUT /tenants/:id`          | `hostname`, `associatedHostnames`, `config`, `connection` | Changes what you send. A list of hostnames replaces the whole list. |
-| `POST /tenants/:id/retry`   |                                                           | Continues with a tenant that failed or was interrupted.             |
-| `POST /tenants/:id/pause`   |                                                           | [Pauses](../../pausing-and-deleting/) a tenant.                     |
-| `POST /tenants/:id/resume`  |                                                           | Starts a paused tenant again.                                       |
-| `DELETE /tenants/:id`       |                                                           | Deletes a tenant, but keeps everything for 30 days.                 |
-| `POST /tenants/:id/restore` |                                                           | Brings a deleted tenant back.                                       |
+| Endpoint                    | Body                                                      | What it does                                                            |
+| --------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `GET /tenants`              |                                                           | Lists all tenants.                                                      |
+| `GET /tenants/:id`          |                                                           | Shows one tenant.                                                       |
+| `POST /tenants`             | The [fields](../../creating-tenants/#fields)              | Creates a tenant.                                                       |
+| `PUT /tenants/:id`          | `hostname`, `associatedHostnames`, `config`, `connection` | Changes what you send. A list of hostnames replaces the whole list.     |
+| `POST /tenants/:id/retry`   |                                                           | Continues with a tenant that failed, was interrupted or has an `error`. |
+| `POST /tenants/:id/pause`   |                                                           | [Pauses](../../pausing-and-deleting/) a tenant.                         |
+| `POST /tenants/:id/resume`  |                                                           | Starts a paused tenant again.                                           |
+| `DELETE /tenants/:id`       |                                                           | Deletes a tenant, but keeps everything for 30 days.                     |
+| `POST /tenants/:id/restore` |                                                           | Brings a deleted tenant back.                                           |
 
 Changing the `connection` can take up to 15 seconds, because the plugin [tries it first](../../databases/#change-a-password).
+
+After a change to the hostnames or `config`, your app's [`bootstrap`](../../your-code/#bootstrap) runs again for the tenant. If you need to know how that went, ask for the tenant until `isUpdating` is `false`, and look at `error`.
 
 `POST /tenants` and `retry` answer with a `202` straight away, and the work goes on in the background. Ask for the tenant until its `status` changes.
 
@@ -41,8 +43,9 @@ Each of these returns a tenant, or a list of them:
 | `hostname`            | Where their Strapi is.                                                                                       |
 | `associatedHostnames` | A list, which can be empty.                                                                                  |
 | `status`              | See [below](#statuses).                                                                                      |
-| `error`               | Why something failed, or `null`.                                                                             |
+| `error`               | Why something failed, or `null`. With `ready` or `paused`, the last change was saved, but not finished.      |
 | `isInterrupted`       | Whether the server that was setting it up stopped before it was done. You can then try again.                |
+| `isUpdating`          | Whether the server is still updating the tenant after a change. It keeps running in the meantime.            |
 | `isUnused`            | Whether the tenant has never worked. Deleting it then removes it straight away.                              |
 | `purgeAt`             | When a deleted tenant is removed for good, or `null`.                                                        |
 | `configPaths`         | Which [settings of their own](../../tenant-settings/) they have, without the values.                         |

@@ -158,6 +158,14 @@ const createRegistry = ({ strapi }: { strapi: Core.Strapi }) => {
       await refresh();
     },
 
+    /** Forgets what went wrong with a tenant that kept running. This also works before Strapi has loaded */
+    async clearError(id: string): Promise<void> {
+      await table(TENANTS_TABLE)
+        .where({ tenant_id: id })
+        .whereIn('state', ['ready', 'paused'])
+        .update({ error: null });
+    },
+
     get: (id: string): Tenant | undefined => tenants.get(id),
 
     list: (): Tenant[] => [...tenants.values()],

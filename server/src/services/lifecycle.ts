@@ -29,12 +29,17 @@ const createLifecycle = ({ strapi }: { strapi: Core.Strapi }) => {
   // A removal can go on after the request that started it
   const runDetached = AsyncLocalStorage.snapshot();
 
-  /** Starts a tenant again, after migrating it if the app changed while it was off */
-  const start = async (id: string): Promise<TenantDetails> => {
+  /**
+   * Starts a tenant again, after migrating it if the app changed while it was off
+   * @param isUnfinished - whether it still has to be updated after an earlier change
+   */
+  const start = async (id: string, isUnfinished = false): Promise<TenantDetails> => {
     await registry.refresh();
     try {
       await tenancy.assertMigrated(registry.get(id)!);
       await provisioner.finish(id, { state: 'ready' });
+      // While it runs, like after the change itself
+      if (isUnfinished) provisioner.start(id);
     } catch (error) {
       if (!(error instanceof TenantNotReadyError)) throw error;
       provisioner.start(id);
@@ -47,15 +52,18 @@ const createLifecycle = ({ strapi }: { strapi: Core.Strapi }) => {
     /** Takes a tenant offline and stops its scheduled jobs. Nothing is lost */
     pause: (id: string): Promise<TenantDetails> =>
       tenancy.runInControlDatabase(async () => {
-        await provisioner.change(id, 'pause', ['ready'], { state: 'paused' });
+        // Pausing doesn't change what still has to be done
+        const { error } = await provisioner.findRow(id);
+        await provisioner.change(id, 'pause', ['ready'], { state: 'paused', error });
         await registry.refresh();
         return provisioner.find(id);
       }),
 
     resume: (id: string): Promise<TenantDetails> =>
       tenancy.runInControlDatabase(async () => {
+        const { error } = await provisioner.findRow(id);
         await provisioner.change(id, 'resume', ['paused'], { state: 'provisioning' });
-        return start(id);
+        return start(id, error !== null);
       }),
 
     /**
