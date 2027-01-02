@@ -66,6 +66,7 @@ describe('Managing tenants in the playground', () => {
         status: 'provisioning',
         error: null,
         isInterrupted: false,
+        isUpdating: false,
         isUnused: true,
         purgeAt: null,
         configPaths: [],

@@ -57,6 +57,21 @@ describe('Pausing and deleting tenants in the playground', () => {
     assert.equal(await response.text(), 'open');
   });
 
+  it('are fine again after migrating, if their last change was not finished', async () => {
+    const setError = (error: string) =>
+      app.tenancy.runInControlDatabase(() =>
+        app.strapi.db
+          .query('plugin::strapi-tenanted.tenant')
+          .update({ where: { tenantId: 'globex' }, data: { error } })
+      );
+    const provisioner = app.strapi.service('plugin::strapi-tenanted.provisioner') as any;
+    const readError = async () => (await provisioner.find('globex')).error;
+    await setError('bootstrap failed');
+    assert.equal(await readError(), 'bootstrap failed');
+    await app.migrate('globex');
+    assert.equal(await readError(), null);
+  });
+
   it('pauses only the tenant that was asked for, and starts it again', async () => {
     const { token } = await app.loginAsNewAdmin('acme');
 

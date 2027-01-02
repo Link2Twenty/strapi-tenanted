@@ -15,6 +15,7 @@
   "status.paused": "Paused",
   "status.deleted": "Deleted",
   "status.purging": "Being removed",
+  "status.updating": "Updating after a change",
   "status.purge_at": "Removed for good on {date}",
   "action.open": "Open",
   "action.edit": "Edit",

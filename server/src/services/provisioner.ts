@@ -57,6 +57,11 @@ export type TenantDetails = Hostnames & {
   error: string | null;
   /** Whether a server started to set it up, but never finished. It can be tried again then */
   isInterrupted: boolean;
+  /**
+   * Whether this server is still updating it after a change. It keeps running in the meantime. If that
+   * fails, `error` says why. Another server doesn't know about it.
+   */
+  isUpdating: boolean;
   /** Until the tenant has been ready once. Deleting it then removes it straight away */
   isUnused: boolean;
   /** Only for deleted tenants: when they are removed for good */
@@ -91,6 +96,9 @@ const RECORD_AGAIN_MS = 1_000;
 const EARLY_CHECK_MS = 5_000;
 // For a database that a tenant gets instead of its own one. Nothing changes if this takes longer.
 const CONNECTION_CHECK_MS = 15_000;
+
+// It keeps one of these while it is updated after a change
+const KEPT_STATES: Tenant['state'][] = ['ready', 'paused'];
 
 // Nothing is saved in the tenant's database while it is in one of these
 const MOVABLE_STATES: Tenant['state'][] = ['paused', 'failed'];
@@ -173,6 +181,7 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
         status: state,
         error: error ?? null,
         isInterrupted: state === 'provisioning' && new Date(updatedAt) < getAbandonedDate(),
+        isUpdating: KEPT_STATES.includes(state) && (queue.includes(id) || jobs.has(id)),
         isUnused: isUnused === true,
         purgeAt: purgeAt ? new Date(purgeAt).toISOString() : null,
         ...describeConfig(row),
@@ -357,7 +366,10 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
       child.stderr.on('data', (chunk) => (output += chunk));
       child.once('error', reject);
       child.once('close', (code) => {
-        if (code === 0) return resolve();
+        if (code === 0) {
+          // Also if someone ran the command for it, after they corrected the app
+          return resolve(registry.clearError(id).catch((error) => void strapi.log.error(error)));
+        }
         if (!stopping.signal.aborted) {
           strapi.log.error(`[strapi-tenanted] Could not migrate "${id}"\n${output.trim()}`);
         }
@@ -525,11 +537,22 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
       );
     },
 
-    /** Records how setting a tenant up went, unless it was deleted because this took too long */
+    /**
+     * Records how setting a tenant up went, unless it was deleted because this took too long. One that kept
+     * running while it was updated after a change goes on, and only gets the error.
+     */
     async finish(id: string, data: Partial<TenantRow>): Promise<void> {
-      await tenants().updateMany({
+      const { count } = await tenants().updateMany({
         where: { tenantId: id, state: 'provisioning' },
         data: { error: null, ...data },
+      });
+      if (count > 0) return;
+      const error = data.error
+        ? `The last change was saved, but updating the tenant after it failed: ${data.error}`
+        : null;
+      await tenants().updateMany({
+        where: { tenantId: id, state: { $in: KEPT_STATES } },
+        data: { error },
       });
     },
 
@@ -682,16 +705,23 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
         // Migrates it again while it keeps running, because that also runs the app's bootstrap. There,
         // the app can update settings that depend on the hostnames or the config.
         const isForApp = sentConfig || hasNames;
-        if (isForApp && tenant.status !== 'failed') provisioner.start(id);
-        return tenant;
+        if (!isForApp || tenant.status === 'failed') return tenant;
+        provisioner.start(id);
+        return provisioner.find(id);
       }),
 
-    /** Continues setting up a tenant that failed, or that a server stopped working on */
+    /**
+     * Continues setting up a tenant that failed, or that a server stopped working on. Also tries again to
+     * update one after a change, which keeps running.
+     */
     retry: (id: string): Promise<TenantDetails> =>
       tenancy.runInControlDatabase(async () => {
-        await provisioner.change(id, 'retry', ['failed', 'provisioning'], {
-          state: 'provisioning',
-        });
+        const { state, error } = await findRow(id);
+        if (!error || !KEPT_STATES.includes(state)) {
+          await provisioner.change(id, 'retry', ['failed', 'provisioning'], {
+            state: 'provisioning',
+          });
+        }
         provisioner.start(id);
         return provisioner.find(id);
       }),

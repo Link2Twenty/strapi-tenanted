@@ -50,6 +50,7 @@ describe('Creating tenants', () => {
       status: 'ready',
       error: null,
       isInterrupted: false,
+      isUpdating: false,
       isUnused: false,
       purgeAt: null,
       configPaths: [],
@@ -313,6 +314,66 @@ describe('Creating tenants', () => {
       const tenant = await app.provisioner.find('acme');
       assert.deepEqual(namesOf(tenant), ['cms.acme.test', ['shop.acme.test']]);
       assert.deepEqual(tenant.configPaths, ['custom.color', 'custom.links.help']);
+    });
+
+    describe('when the app fails after a change', () => {
+      const reason = /last change was saved, but updating the tenant .* failed: bootstrap failed/;
+      let migrate: typeof app.provisioner.migrate;
+
+      const waitUntilUpdated = async (id: string) => {
+        for (let tries = 0; tries < 1000; tries += 1) {
+          const tenant = await app.provisioner.find(id);
+          if (!tenant.isUpdating) return tenant;
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        throw new Error(`"${id}" is still being updated`);
+      };
+
+      beforeEach(async () => {
+        await waitUntilUpdated('acme');
+        ({ migrate } = app.provisioner);
+        app.provisioner.migrate = async () => {
+          throw new Error('bootstrap failed');
+        };
+        const { status, isUpdating, error } = await update('acme', { hostname: 'cms.acme.test' });
+        assert.deepEqual([status, isUpdating, error], ['ready', true, null]);
+      });
+
+      it('says so, while the tenant keeps running', async () => {
+        const tenant = await waitUntilUpdated('acme');
+        assert.equal(tenant.status, 'ready');
+        assert.match(tenant.error!, reason);
+        assert.equal(await app.request('cms.acme.test'), 200);
+
+        const health = app.strapi.service('plugin::strapi-tenanted.health') as any;
+        const { problems } = await health.check();
+        assert.deepEqual([problems.length, problems[0].id], [1, 'acme']);
+      });
+
+      it('does not forget it when the tenant is paused', async () => {
+        await waitUntilUpdated('acme');
+        assert.match((await app.lifecycle.pause('acme')).error!, reason);
+        // It worked before, so it does again
+        assert.equal((await app.lifecycle.resume('acme')).status, 'ready');
+        assert.match((await waitUntilUpdated('acme')).error!, reason);
+        assert.equal(await app.request('cms.acme.test'), 200);
+      });
+
+      it('can try again, without taking the tenant offline', async () => {
+        await waitUntilUpdated('acme');
+        let finish = () => {};
+        app.provisioner.migrate = async (id) => {
+          await new Promise<void>((resolve) => (finish = resolve));
+          await migrate(id);
+        };
+        const { status, isUpdating } = await app.provisioner.retry('acme');
+        assert.deepEqual([status, isUpdating], ['ready', true]);
+        assert.equal(await app.request('cms.acme.test'), 200);
+        finish();
+        assert.equal((await waitUntilUpdated('acme')).error, null);
+        // Now there is nothing left to do
+        await assert.rejects(app.provisioner.retry('acme'), { status: 409 });
+      });
     });
 
     it('changes nothing if something is wrong', async () => {

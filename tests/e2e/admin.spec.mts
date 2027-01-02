@@ -374,6 +374,44 @@ test('can continue with a tenant when the server that was setting it up stopped'
   await expect(row.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 });
 
+test('can finish a change that the app could not handle', async ({ page }) => {
+  await withRoot((connection) =>
+    connection.query(
+      "UPDATE `e2e-root`.strapi_tenanted_tenants SET error = 'bootstrap failed' WHERE tenant_id = 'initech'"
+    )
+  );
+  await openAsRoot(page);
+  const row = tenantRow(page, 'initech');
+  await expect(row.getByText('bootstrap failed')).toBeVisible();
+  // It works, so it can still be opened
+  await expect(row.getByText('Ready')).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Open' })).toBeVisible();
+
+  await row.getByRole('button', { name: 'Try again' }).click();
+  await expect(row.getByText('Updating after a change')).toBeVisible();
+  // The page notices by itself that it is done
+  await expect(row.getByText('Updating after a change')).toHaveCount(0, { timeout: 30_000 });
+  await expect(row.getByText('bootstrap failed')).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
+test('says what is wrong while another tenant is still busy', async ({ page }) => {
+  const tenant = { associatedHostnames: [], status: 'ready', error: null };
+  const data = [
+    { ...tenant, id: 'acme', hostname: 'acme.localhost', isUpdating: true },
+    { ...tenant, id: 'hooli', hostname: 'hooli.localhost' },
+  ];
+  await page.route('**/strapi-tenanted/tenants', (route) => route.fulfill({ json: { data } }));
+  const problem = "Its database can't be read";
+  await page.route('**/strapi-tenanted/problems', (route) =>
+    route.fulfill({ json: { data: [{ id: 'hooli', problem }] } })
+  );
+  await openAsRoot(page);
+  await expect(tenantRow(page, 'acme').getByText('Updating after a change')).toBeVisible();
+  await expect(tenantRow(page, 'hooli').getByText('Not working')).toBeVisible();
+  await expect(tenantRow(page, 'hooli').getByText(problem)).toBeVisible();
+});
+
 test('says which tenant does not work', async ({ page }) => {
   await withRoot((connection) => connection.query('DROP TABLE `e2e-hooli`.strapi_database_schema'));
   await openAsRoot(page);

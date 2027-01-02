@@ -22,6 +22,8 @@ export type Tenant = Hostnames & {
   error: string | null;
   /** Whether a server started to set it up, but never finished */
   isInterrupted: boolean;
+  /** Whether a server is still updating it after a change, while it keeps running */
+  isUpdating: boolean;
   /** Whether it has never been ready. Deleting it then removes it straight away */
   isUnused: boolean;
   /** When a deleted tenant is removed for good */
@@ -73,8 +75,8 @@ export const useTenants = () => {
   // Nothing is working on one that was interrupted, so there is nothing to wait for
   const isBusy =
     tenants?.some(
-      ({ status, isInterrupted }) =>
-        (status === 'provisioning' && !isInterrupted) || status === 'purging'
+      ({ status, isInterrupted, isUpdating }) =>
+        (status === 'provisioning' && !isInterrupted) || status === 'purging' || isUpdating
     ) ?? false;
   useEffect(() => {
     if (!isBusy) return;
@@ -82,17 +84,18 @@ export const useTenants = () => {
     return () => clearInterval(timer);
   }, [isBusy, reload]);
 
-  // Not each time the list is loaded, because this looks at the database of every tenant
-  const isSettled = tenants !== undefined && !isBusy;
+  // Not each time the list is loaded, because this looks at the database of every tenant. Also not only when
+  // nothing is busy, because that would hide the problems of the others in the meantime.
+  const isLoaded = tenants !== undefined;
   useEffect(() => {
-    if (!isSettled) return;
+    if (!isLoaded) return;
     get<{ data: { id: string; problem: string }[] }>(`/${PLUGIN_ID}/problems`)
       .then(({ data }) =>
         setProblems(Object.fromEntries(data.data.map(({ id, problem }) => [id, problem])))
       )
       // The list itself is still right
       .catch(() => setProblems({}));
-  }, [get, isSettled]);
+  }, [get, isLoaded, isBusy]);
 
   /** Returns the link for the first admin user, unless the tenant was created with their password */
   const create = async (tenant: NewTenant): Promise<string | undefined> => {

@@ -95,6 +95,8 @@ Jobs that you add at startup, such as in `config/server.ts`, run once for every 
 
 `bootstrap` in `src/index.ts` runs for the control database each time Strapi starts. For a tenant, it runs when they are created, migrated or changed, but **not when Strapi starts**.
 
+If it fails after a change, the change is kept and the tenant goes on running. The **Tenants** page and the [health check](../running-it/#find-problems) then say so. Correct your app, and click **Try again** or migrate the tenant.
+
 ## Strapi's own commands
 
 Say which database a command is for with `STRAPI_TENANT`:
