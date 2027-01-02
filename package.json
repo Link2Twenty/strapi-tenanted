@@ -36,6 +36,13 @@
       "default": "./dist/server/index.js"
     }
   },
+  "typesVersions": {
+    "*": {
+      "strapi-server": [
+        "./dist/server/src/index.d.ts"
+      ]
+    }
+  },
   "bin": {
     "strapi-tenanted": "dist/cli/strapi-tenanted.mjs"
   },

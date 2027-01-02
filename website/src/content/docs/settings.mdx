@@ -20,7 +20,16 @@ export default ({ env }) => ({
 });
 ```
 
-Strapi doesn't start with a setting that the plugin doesn't have, so that a typing mistake doesn't go unnoticed.
+Strapi doesn't start with a setting that the plugin doesn't have, so that a typing mistake doesn't go unnoticed. In TypeScript, your editor can tell you sooner:
+
+```ts
+import type { Config } from 'strapi-tenanted/strapi-server';
+
+const tenanted: Config = {
+  controlHostnames: ['root.example.com'],
+  // ...
+};
+```
 
 These can also come from the environment, which is where [`npx strapi-tenanted init`](../getting-started/#set-it-up) saves them. What is in `config/plugins.ts` wins:
 

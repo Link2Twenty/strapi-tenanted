@@ -15,6 +15,11 @@ import policies from './policies';
 import routes from './routes';
 import services from './services';
 
+/**
+ * Types for apps
+ */
+export type { Config, Tenancy, Tenant } from './types/public';
+
 export default {
   register,
   bootstrap,

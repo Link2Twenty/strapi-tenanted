@@ -19,6 +19,14 @@ tenancy.current()?.id;
 
 Without a tenant, a query fails with `TenantRequiredError`. It never uses another database instead.
 
+Strapi doesn't know the types of a plugin's services. In TypeScript, you can add them:
+
+```ts
+import type { Tenancy } from 'strapi-tenanted/strapi-server';
+
+const tenancy = strapi.service('plugin::strapi-tenanted.tenancy') as Tenancy;
+```
+
 ## Work that goes on after a request
 
 **A tenant can only be used until the request is over.** That is when your code is done and the answer has been sent. After that, the database, files and email give a `TenantEndedError`.
