@@ -18,8 +18,14 @@ export const ID_HEADER = 'x-strapi-tenant';
 // database, whatever they send.
 export const HOST_HEADER = 'x-strapi-tenant-host';
 export const KEY_HEADER = 'x-strapi-tenant-key';
-/** For requests that this process sends to itself. Nobody else has it */
-export const OWN_KEY = crypto.randomBytes(32).toString('hex');
+const ownSecret = crypto.randomBytes(32);
+/**
+ * For requests that this process sends to itself. It only works for one tenant, because another program on
+ * this machine could get to see it: Node.js doesn't say which port a request goes to. All that it can do with
+ * it is name the same tenant, and their hostname does that as well.
+ */
+export const createOwnKey = (id: string): string =>
+  crypto.createHmac('sha256', ownSecret).update(id).digest('hex');
 
 const hash = (value: string) => crypto.createHash('sha256').update(value).digest();
 const isSame = (a: string, b: string) => crypto.timingSafeEqual(hash(a), hash(b));
@@ -53,7 +59,9 @@ export const createTenantMiddleware = (
 ): Middleware => {
   const openPaths = new Set([HEALTH_CHECK_PATH, ...pathsWithoutTenant]);
   const giveHint = createHints(strapi, controlHostnames);
-  const keys = internalKey === undefined ? [OWN_KEY] : [OWN_KEY, internalKey];
+  const isKey = (key: string, id: string) =>
+    (internalKey !== undefined && isSame(key, internalKey)) ||
+    (id !== '' && isSame(key, createOwnKey(id)));
 
   return async (ctx, next) => {
     // Without a tenant, and not in the control database either, so any query is refused
@@ -62,7 +70,7 @@ export const createTenantMiddleware = (
     const id = ctx.get(ID_HEADER);
     const host = ctx.get(HOST_HEADER);
     const isNamed = Boolean(id || host);
-    const hasKey = isNamed && keys.some((key) => isSame(ctx.get(KEY_HEADER), key));
+    const hasKey = isNamed && isKey(ctx.get(KEY_HEADER), id);
     const isInternal = isNamed && (hasKey || internalKey !== undefined);
 
     if (isInternal) {

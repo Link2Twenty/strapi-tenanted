@@ -74,6 +74,17 @@ describe('Outgoing requests', () => {
       );
       assert.match(received[0], /^[0-9a-f]{64}$/);
       assert.equal(received[1], undefined);
+
+      // Another program on this machine can get to see the key. It is no use for anyone else's content
+      for (const id of ['acme', 'globex']) await app.migrate(id);
+      const ask = (name: string, value: string) => {
+        const headers = { [name]: value, 'x-strapi-tenant-key': received[0] };
+        return app.request('127.0.0.1', '/api/courses', undefined, { headers });
+      };
+      assert.equal(await ask('x-strapi-tenant', 'acme'), 200);
+      assert.equal(await ask('x-strapi-tenant', 'globex'), 404);
+      assert.equal(await ask('x-strapi-tenant', 'control'), 404);
+      assert.equal(await ask('x-strapi-tenant-host', 'globex.example.test'), 404);
     } finally {
       await app.stop();
       server.close();

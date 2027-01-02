@@ -1,6 +1,6 @@
 import diagnostics from 'node:diagnostics_channel';
 
-import { HOST_HEADER, ID_HEADER, KEY_HEADER, OWN_KEY } from './requests';
+import { createOwnKey, HOST_HEADER, ID_HEADER, KEY_HEADER } from './requests';
 
 import type { ClientRequest } from 'node:http';
 import type { Core } from '@strapi/strapi';
@@ -47,7 +47,7 @@ export const nameTenantInOwnRequests = (strapi: Core.Strapi, tenancy: Tenancy): 
     const id = tenancy.currentId();
     if (id === undefined || !isOwnAddress(origin)) return;
     add(ID_HEADER, id);
-    add(KEY_HEADER, OWN_KEY);
+    add(KEY_HEADER, createOwnKey(id));
   };
 
   const onHttpRequest = (message: unknown) => {
