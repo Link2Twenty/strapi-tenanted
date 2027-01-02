@@ -1,6 +1,6 @@
 {
   "name": "strapi-tenanted",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Serve many customers from one Strapi app, each with their own database",
   "keywords": [
     "strapi",
