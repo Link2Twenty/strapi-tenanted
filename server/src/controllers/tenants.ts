@@ -7,6 +7,7 @@ import { logChange } from '../utils/log-change';
 import type { Core } from '@strapi/strapi';
 import type { Plugin } from '@strapi/types';
 import type { Context } from 'koa';
+import type { PluginConfig } from '../config';
 
 type Action = (ctx: Context) => Promise<unknown>;
 
@@ -56,7 +57,12 @@ const tenants = ({ strapi }: { strapi: Core.Strapi }) => {
     });
 
   const actions: Record<string, Action> = {
-    find: answer(() => provisioner.list()),
+    async find(ctx) {
+      await answer(() => provisioner.list())(ctx);
+      const { keepDeletedForDays } = strapi.config.get<PluginConfig>('plugin::strapi-tenanted');
+      // Someone who is about to delete one wants to know this
+      ctx.body = { ...(ctx.body as object), meta: { keepDeletedForDays } };
+    },
 
     /** For monitoring tools, which look at the status */
     health: answer(async (ctx) => {
