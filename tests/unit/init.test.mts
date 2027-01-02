@@ -22,6 +22,21 @@ describe('The settings that "strapi-tenanted init" saves', () => {
     assert.match(after, /\nPORT=1337\n\n# For strapi-tenanted\nADDED=yes\n$/);
   });
 
+  it('win from every line with the same name', () => {
+    const before =
+      'DATABASE_NAME=first\nPORT=1337\n  DATABASE_NAME=second\nexport DATABASE_NAME=third\n';
+    const after = changeEnv(before, { DATABASE_NAME: 'control' });
+    assert.deepEqual({ ...parseEnv(after) }, { DATABASE_NAME: 'control', PORT: '1337' });
+    assert.equal(after.match(/^DATABASE_NAME=/gm)?.length, 1);
+    for (const old of [
+      'DATABASE_NAME=first',
+      '  DATABASE_NAME=second',
+      'export DATABASE_NAME=third',
+    ]) {
+      assert.ok(after.includes(`# Before strapi-tenanted: ${old}\n`), old);
+    }
+  });
+
   it('are not confused by comments and similar names', () => {
     const before = '#DATABASE_NAME=old\nMY_DATABASE_NAME=mine\nDATABASE_NAME_2=two\n';
     assert.equal(

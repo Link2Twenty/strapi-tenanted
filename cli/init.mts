@@ -163,15 +163,15 @@ export const changeEnv = (text: string, values: Values): string => {
   let changed = text;
   const added: string[] = [];
   for (const [name, value] of Object.entries(values)) {
-    const line = new RegExp(`^(?:export\\s+)?${name}\\s*=.*$`, 'm');
-    if (line.test(changed)) {
-      changed = changed.replace(
-        line,
-        (old) => `# Before strapi-tenanted: ${old}\n${name}=${value}`
-      );
-    } else {
-      added.push(`${name}=${value}`);
-    }
+    const line = new RegExp(`^[ \\t]*(?:export\\s+)?${name}\\s*=.*$`, 'gm');
+    // The same name can be there more than once, and then the last one counts
+    let left = changed.match(line)?.length ?? 0;
+    if (left === 0) added.push(`${name}=${value}`);
+    changed = changed.replace(line, (old) => {
+      left -= 1;
+      const comment = `# Before strapi-tenanted: ${old}`;
+      return left === 0 ? `${comment}\n${name}=${value}` : comment;
+    });
   }
   if (added.length === 0) return changed;
   const start = changed === '' || changed.endsWith('\n') ? changed : `${changed}\n`;
