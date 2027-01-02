@@ -367,6 +367,19 @@ test('has all buttons next to each other when there is room', async ({ page }) =
   expect(new Set(tops).size).toBe(1);
 });
 
+test('does not use Strapi in a way that is going to stop working', async ({ page }) => {
+  const warnings: string[] = [];
+  page.on('console', (message) => warnings.push(message.text()));
+  // Strapi's own pages have some as well
+  await openAsRoot(page, '/admin');
+  await expect(page.getByRole('link', { name: 'Tenants' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  warnings.length = 0;
+  await page.getByRole('link', { name: 'Tenants' }).click();
+  await expect(tenantRow(page, 'acme').getByRole('button', { name: 'Edit' })).toBeVisible();
+  expect(warnings.filter((text) => /useRBAC|deprecated/i.test(text))).toEqual([]);
+});
+
 test('notices that a problem is over', async ({ page }) => {
   let problems = [{ id: 'acme', problem: "Its database can't be read" }];
   await page.route('**/strapi-tenanted/problems', (route) =>

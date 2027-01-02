@@ -7,3 +7,6 @@ export const PERMISSIONS = {
   pause: [{ action: 'plugin::strapi-tenanted.tenants.pause', subject: null }],
   delete: [{ action: 'plugin::strapi-tenanted.tenants.delete', subject: null }],
 };
+
+/** All of them, as a list. Not made in a component, because Strapi checks them again when the list is new */
+export const ALL_PERMISSIONS = Object.values(PERMISSIONS).flat();

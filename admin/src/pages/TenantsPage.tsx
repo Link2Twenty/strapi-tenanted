@@ -22,7 +22,7 @@ import { styled } from 'styled-components';
 
 import { CreateTenantModal } from '../components/CreateTenantModal';
 import { EditTenantModal } from '../components/EditTenantModal';
-import { PERMISSIONS } from '../permissions';
+import { ALL_PERMISSIONS } from '../permissions';
 import { getErrorMessage } from '../utils/getErrorMessage';
 import { useTenants } from '../utils/useTenants';
 import { useTenantTranslate } from '../utils/useTenantTranslate';
@@ -110,7 +110,7 @@ const ACTIONS_WIDTH = '17rem';
 const TenantsPage = () => {
   const { formatDate, formatMessage, translate } = useTenantTranslate();
   const { toggleNotification } = useNotification();
-  const { allowedActions } = useRBAC(PERMISSIONS);
+  const { allowedActions } = useRBAC(ALL_PERMISSIONS);
   const { list, problems, plugins, hasFailed, isOutdated, create, update, change, remove, open } =
     useTenants();
   const [isCreating, setIsCreating] = useState(false);
