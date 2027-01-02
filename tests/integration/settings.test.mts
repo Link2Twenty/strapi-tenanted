@@ -110,6 +110,32 @@ describe("Tenants' own settings in the playground", () => {
     assert.ok(!JSON.stringify(taken.json).includes(OLD.jwtSecret));
   });
 
+  it('are all kept when they are changed at the same time', async () => {
+    // Several times, because they have to overlap in the database as well
+    for (const round of ['a', 'b', 'c', 'd', 'e']) {
+      const replyTo = `${round}@globex.test`;
+      const answers = await Promise.all([
+        update('globex', { associatedHostnames: [`${round}.globex.test`] }),
+        update('globex', {
+          config: { 'plugin::email': { settings: { defaultReplyTo: replyTo } } },
+        }),
+        update('globex', { config: { admin: { apiToken: { salt: round } } } }),
+      ]);
+      assert.deepEqual(
+        answers.map(({ status }) => status),
+        [200, 200, 200]
+      );
+      const saved = app.tenancy.run('globex', () => [
+        app.tenancy.current()!.associatedHostnames,
+        app.strapi.config.get('plugin::email.settings.defaultReplyTo'),
+        app.strapi.config.get('admin.apiToken.salt'),
+      ]);
+      assert.deepEqual(saved, [[`${round}.globex.test`], replyTo, round]);
+    }
+    const shared = { 'plugin::email': null, admin: null };
+    assert.equal((await update('globex', { associatedHostnames: [], config: shared })).status, 200);
+  });
+
   it('decide who emails come from, and can change while Strapi is running', async () => {
     const send = async (tenant: string) => {
       const result = await app.tenancy.run(tenant, () =>
