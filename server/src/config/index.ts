@@ -96,6 +96,44 @@ const PLUGIN_RE = /^plugin::[^.\s]+$/;
 const SERVICE_RE = /^(plugin|api)::[^.\s]+\.\S+$/;
 const PATH_RE = /^\/[^?#\s]*$/;
 
+// As objects, because TypeScript then notices when a setting from the type above is missing here
+const SETTINGS: Record<keyof PluginConfig, true> = {
+  controlHostnames: true,
+  internalKey: true,
+  provisioning: true,
+  uploads: true,
+  rootSessionHours: true,
+  keepDeletedForDays: true,
+  pool: true,
+  maxConnections: true,
+  separateMemory: true,
+  backgroundWork: true,
+  pathsWithoutTenant: true,
+  allowedPrivateHosts: true,
+};
+const PROVISIONING_SETTINGS: Record<keyof PluginConfig['provisioning'], true> = {
+  connection: true,
+  databasePrefix: true,
+  maxMinutes: true,
+};
+const UPLOADS_SETTINGS: Record<keyof PluginConfig['uploads'], true> = {
+  directory: true,
+  providerOptions: true,
+  setUp: true,
+  tearDown: true,
+};
+
+/** A misspelled setting would otherwise do nothing, also if it was meant to keep tenants apart */
+const refuseUnknownSettings = (value: unknown, known: Record<string, true>, prefix = '') => {
+  if (!isRecord(value)) return;
+  const unknown = Object.keys(value).find((name) => !Object.hasOwn(known, name));
+  if (unknown === undefined) return;
+  const names = Object.keys(known).map((name) => `"${prefix}${name}"`);
+  throw new Error(
+    `strapi-tenanted has no setting "${prefix}${unknown}". It has ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+  );
+};
+
 /** Whether something is only a host, the way that it is in a URL */
 const isHost = (value: unknown): boolean =>
   typeof value === 'string' &&
@@ -131,6 +169,10 @@ const config: Plugin.LoadedPlugin['config'] = {
     allowedPrivateHosts: [],
   }),
   validator(config) {
+    refuseUnknownSettings(config, SETTINGS);
+    refuseUnknownSettings(config.provisioning, PROVISIONING_SETTINGS, 'provisioning.');
+    refuseUnknownSettings(config.uploads, UPLOADS_SETTINGS, 'uploads.');
+
     if (validateHostnames(config.controlHostnames, '"controlHostnames"').length === 0) {
       throw new Error(
         '"controlHostnames" needs at least one hostname. Run "npx strapi-tenanted init" to set everything up'
