@@ -49,7 +49,7 @@ describe('Work after a request', () => {
 
     await app.request(hostOf('acme'), '/', async () => enqueue(() => save('From Acme')));
     await app.request(hostOf('globex'), '/', async () => enqueue(() => save('From Globex')));
-    await sleep(40);
+    for (let tries = 0; errors.length < 2 && tries < 500; tries += 1) await sleep(10);
     clearInterval(timer);
 
     assert.deepEqual(await titlesAt('acme'), []);

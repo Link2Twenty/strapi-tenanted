@@ -68,7 +68,7 @@ export default ({ env }) => ({
 });
 ```
 
-`createBucket` and `deleteBucket` are your own functions. These two are safe to run twice, and never give a new tenant a bucket that was left behind:
+`createBucket` and `deleteBucket` are your own functions. In this example, `deleteBucket` can run again if it stopped halfway. `createBucket` refuses a bucket that exists already, so that a new tenant never gets one that was left behind:
 
 ```ts
 import {

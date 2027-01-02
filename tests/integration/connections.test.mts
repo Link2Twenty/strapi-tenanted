@@ -181,8 +181,14 @@ describe('Tenants with a connection of their own', () => {
     );
     assert.ok(open.length > 0);
     for (const { id } of open) await read(undefined, 'KILL ?', [id]);
-    await sleep(100);
-    for (const port of servers) assert.deepEqual(await find('acme', { port }), ['acme']);
+    for (const port of servers) {
+      // It can take a moment before Strapi notices. Until then, it gives a status and no titles
+      for (let tries = 0; tries < 50; tries += 1) {
+        if (Array.isArray(await find('acme', { port }))) break;
+        await sleep(100);
+      }
+      assert.deepEqual(await find('acme', { port }), ['acme']);
+    }
   });
 
   it('can only move to a copy of their own database, while they are paused', async () => {
