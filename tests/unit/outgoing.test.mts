@@ -16,6 +16,9 @@ describe('Outgoing requests', () => {
       ...['0.0.0.0', '10.1.2.3', '100.64.0.1', '127.0.0.1', '169.254.169.254', '172.16.0.1'],
       ...['172.31.255.255', '192.168.1.1', '224.0.0.1', '255.255.255.255'],
       ...['::', '::1', 'fd00::1', 'fe80::1', 'ff02::1', '::ffff:10.0.0.1', '::FFFF:127.0.0.1'],
+      // A router can turn these into the IPv4 address that is in them
+      ...['64:ff9b::a9fe:a9fe', '64:ff9b::10.0.0.1', '2002:7f00:1::1', '::ffff:0:192.168.1.1'],
+      ...['64:ff9b:1::a00:1', '2001::1', '::127.0.0.1', 'fec0::1', 'fe80::1%eth0'],
       // It is not certain where these go
       ...['', 'website', undefined],
     ]) {
@@ -27,6 +30,11 @@ describe('Outgoing requests', () => {
       '192.169.0.1',
       '2606:4700::1111',
       '::ffff:1.1.1.1',
+      // In a network with only IPv6, every address with IPv4 looks like this
+      '64:ff9b::1.1.1.1',
+      '64:ff9b::ac20:1',
+      '2002:101:101::1',
+      '2001:4860:4860::8888',
     ]) {
       assert.equal(isPrivateAddress(address), false, address);
     }
