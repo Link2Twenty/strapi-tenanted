@@ -233,6 +233,16 @@ const createOverrides = ({ strapi }: { strapi: Core.Strapi }) => {
     listPaths: (config: ConfigOverrides): string[] =>
       Object.keys(config).length === 0 ? [] : listPaths(config).sort(),
 
+    /** Whether the tenant's settings can be decrypted. If not, nothing works for them */
+    canRead(tenant: Tenant): boolean {
+      try {
+        getAll(tenant);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
     /** What the tenant has for a setting, if it is their own */
     get: (tenant: Tenant, name: string): unknown => read(getAll(tenant), name),
 

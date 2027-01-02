@@ -128,8 +128,30 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
   const update = (id: string, data: Partial<TenantRow>) =>
     tenants().update({ where: { tenantId: id }, data });
 
-  const readConfig = ({ config }: TenantRow): ConfigOverrides =>
-    config ? decryptJson<ConfigOverrides>(strapi, config) : {};
+  const readConfig = ({ tenantId, config }: TenantRow): ConfigOverrides => {
+    try {
+      return config ? decryptJson<ConfigOverrides>(strapi, config) : {};
+    } catch {
+      throw new RequestError(
+        409,
+        `The settings of "${tenantId}" can't be read. Check "secrets.encryptionKey" in config/admin`
+      );
+    }
+  };
+  /** One whose settings can't be read still has to be in the list. The health check says what is wrong */
+  const describeConfig = (
+    row: TenantRow
+  ): Pick<TenantDetails, 'configPaths' | 'disabledPlugins'> => {
+    try {
+      const config = readConfig(row);
+      return {
+        configPaths: overrides.listPaths(config),
+        disabledPlugins: overrides.listDisabledPlugins(config),
+      };
+    } catch {
+      return { configPaths: [], disabledPlugins: [] };
+    }
+  };
   const writeConfig = (config: ConfigOverrides): string | null =>
     Object.keys(config).length > 0 ? encryptJson(strapi, config) : null;
 
@@ -140,7 +162,6 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
       .findMany({ where: { tenantId: { $in: ids } }, orderBy: { id: 'asc' } });
     return rows.map((row) => {
       const { tenantId: id, state, error, isUnused, purgeAt, createdAt, updatedAt } = row;
-      const config = readConfig(row);
       // The main one was added first
       const [hostname, ...associatedHostnames] = all
         .filter(({ tenantId }) => tenantId === id)
@@ -154,8 +175,7 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
         isInterrupted: state === 'provisioning' && new Date(updatedAt) < getAbandonedDate(),
         isUnused: isUnused === true,
         purgeAt: purgeAt ? new Date(purgeAt).toISOString() : null,
-        configPaths: overrides.listPaths(config),
-        disabledPlugins: overrides.listDisabledPlugins(config),
+        ...describeConfig(row),
         createdAt,
       };
     });
