@@ -3,6 +3,7 @@
   "page.subtitle": "Each tenant has its own database, users and content",
   "page.create": "Create a tenant",
   "page.empty": "There are no tenants yet",
+  "page.outdated": "Strapi isn't answering, so this list can be out of date. It updates by itself when Strapi is back.",
   "table.id": "ID",
   "table.hostnames": "Hostnames",
   "table.status": "Status",
@@ -52,8 +53,8 @@
   "created.instruction": "Send this link to the first admin user. It works once the tenant is ready, and is not shown again.",
   "created.link": "Registration link",
   "delete.title": "Delete {id}?",
-  "delete.body": "The site and its admin panel go offline straight away. You can restore everything until the database and files are removed for good, which is normally after 30 days.",
+  "delete.body": "The site and its admin panel go offline straight away. You can restore everything for {days, plural, one {# day} other {# days}}. After that, the database and files are removed for good.",
   "delete.body_unused": "This tenant has never worked, so there is nothing to keep. It is removed straight away, and its ID and hostnames can be used again.",
   "general.close": "Close",
-  "error.unknown": "Something went wrong"
+  "error.unknown": "Strapi couldn't finish this. Check the status in the list before you try again."
 }

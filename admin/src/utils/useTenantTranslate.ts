@@ -12,7 +12,7 @@ export const useTenantTranslate = () => {
   const { formatMessage, ...rest } = useIntl();
 
   return {
-    translate: (id: TenantKeys, values?: Record<string, string>) =>
+    translate: (id: TenantKeys, values?: Record<string, string | number>) =>
       formatMessage({ id: getTranslation(id), defaultMessage: en[id] }, values),
     formatMessage,
     ...rest,

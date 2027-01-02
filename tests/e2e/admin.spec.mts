@@ -189,6 +189,7 @@ test('pauses, deletes and restores a tenant', async ({ page, request }) => {
   const dialog = page.getByRole('alertdialog');
   await click('Delete');
   await expect(dialog.getByText('Delete globex?')).toBeVisible();
+  await expect(dialog.getByText('You can restore everything for 30 days')).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expectReady(page, 'globex');
 
@@ -312,6 +313,94 @@ test('can finish a change that the app could not handle', async ({ page }) => {
   await expect(row.getByText('Updating after a change')).toHaveCount(0, { timeout: 30_000 });
   await expect(row.getByText('bootstrap failed')).toHaveCount(0);
   await expect(row.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
+test('keeps everything about a tenant in view, also on a phone', async ({ page }) => {
+  const acme = {
+    id: 'acme',
+    hostname: 'acme.localhost',
+    associatedHostnames: ['app', 'shop', 'www', 'a-very-long-name-for-a-website'].map(
+      (name) => `${name}.acme.example.com`
+    ),
+    status: 'ready',
+    error: "Access denied for user 'provisioner'@'%' to database 'tenant-acme'",
+  };
+  const deleted = {
+    id: 'a-customer-with-a-long-id',
+    hostname: 'cms.a-customer-with-a-long-id.example.com',
+    associatedHostnames: [],
+    status: 'deleted',
+    error: null,
+    purgeAt: '2027-09-30T12:00:00.000Z',
+  };
+  await page.route('**/strapi-tenanted/tenants', (route) =>
+    route.fulfill({ json: { data: [acme, deleted], meta: { keepDeletedForDays: 30 } } })
+  );
+  await openAsRoot(page);
+
+  const row = page.getByRole('row').filter({ hasText: 'shop.acme.example.com' });
+  for (const width of [1280, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const name of ['Open', 'Edit', 'Try again', 'Pause', 'Delete']) {
+      // With whose it is, for someone who can't see the row
+      const button = row.getByRole('button', { name: `${name} acme`, exact: true });
+      await button.scrollIntoViewIfNeeded();
+      const { x, width: size } = (await button.boundingBox())!;
+      expect(x + size, `${name} at ${width}`).toBeLessThanOrEqual(width);
+    }
+    const hidden = await page
+      .getByRole('grid')
+      .evaluate((table) => table.parentElement!.scrollWidth - table.parentElement!.clientWidth);
+    expect(hidden, `hidden at ${width}`).toBe(0);
+    await expect(row.getByText('Ready')).toBeInViewport();
+  }
+});
+
+test('has all buttons next to each other when there is room', async ({ page }) => {
+  await page.setViewportSize({ width: 880, height: 800 });
+  await openAsRoot(page);
+  const buttons = tenantRow(page, 'acme').getByRole('button');
+  await expect(buttons).toHaveText(['Open', 'Edit', 'Pause', 'Delete']);
+  const tops = await buttons.evaluateAll((all) =>
+    all.map((one) => one.getBoundingClientRect().top)
+  );
+  expect(new Set(tops).size).toBe(1);
+});
+
+test('notices that a problem is over', async ({ page }) => {
+  let problems = [{ id: 'acme', problem: "Its database can't be read" }];
+  await page.route('**/strapi-tenanted/problems', (route) =>
+    route.fulfill({ json: { data: problems } })
+  );
+  await openAsRoot(page);
+  const row = tenantRow(page, 'acme');
+  await expect(row.getByText('Not working')).toBeVisible();
+  problems = [];
+  await row.getByRole('button', { name: 'Pause' }).click();
+  await row.getByRole('button', { name: 'Resume' }).click();
+  await expectReady(page, 'acme');
+  await expect(row.getByText("Its database can't be read")).toHaveCount(0);
+});
+
+test('says when Strapi does not answer, and goes on when it is back', async ({ page }) => {
+  await openAsRoot(page);
+  await expectReady(page, 'acme');
+  const notice = page.getByText("Strapi isn't answering");
+  await expect(notice).toHaveCount(0);
+
+  await page.route('**/strapi-tenanted/tenants', (route) => route.abort());
+  await tenantRow(page, 'acme').getByRole('button', { name: 'Pause' }).click();
+  await expect(notice).toBeVisible();
+  await page.unroute('**/strapi-tenanted/tenants');
+  await expect(tenantRow(page, 'acme').getByText('Paused')).toBeVisible();
+  await expect(notice).toHaveCount(0);
+
+  await page.route('**/strapi-tenanted/tenants/acme/resume', (route) => route.abort());
+  await tenantRow(page, 'acme').getByRole('button', { name: 'Resume' }).click();
+  await expect(page.getByText("Strapi couldn't finish this")).toBeVisible();
+  await page.unroute('**/strapi-tenanted/tenants/acme/resume');
+  await tenantRow(page, 'acme').getByRole('button', { name: 'Resume' }).click();
+  await expectReady(page, 'acme');
 });
 
 test('says which tenant does not work', async ({ page }) => {

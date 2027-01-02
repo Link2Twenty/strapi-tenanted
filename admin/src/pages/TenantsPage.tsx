@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import {
+  Alert,
   Box,
   Button,
   Dialog,
@@ -17,15 +18,19 @@ import {
 } from '@strapi/design-system';
 import { Plus, Trash } from '@strapi/icons';
 import { Layouts, Page, useNotification, useRBAC } from '@strapi/strapi/admin';
+import { styled } from 'styled-components';
 
 import { CreateTenantModal } from '../components/CreateTenantModal';
 import { EditTenantModal } from '../components/EditTenantModal';
 import { PERMISSIONS } from '../permissions';
+import { getErrorMessage } from '../utils/getErrorMessage';
 import { useTenants } from '../utils/useTenants';
 import { useTenantTranslate } from '../utils/useTenantTranslate';
 
 // Types
+import type { ButtonProps } from '@strapi/design-system';
 import type { Tenant } from '../utils/useTenants';
+import type { TenantKeys } from '../utils/useTenantTranslate';
 
 const STATUS_VARIANTS = {
   provisioning: 'secondary',
@@ -57,11 +62,56 @@ const canRetry = ({ status, error, isInterrupted, isUpdating }: Tenant) =>
 
 const COLUMNS = ['table.id', 'table.hostnames', 'table.status', 'table.actions'] as const;
 
+/**
+ * On a narrow screen, what there is about a tenant goes below each other. The table would otherwise scroll
+ * sideways, with the status and the buttons out of view.
+ */
+const TenantTable = styled(Table)`
+  // Enough for all buttons next to each other. Otherwise the room that is left goes to the columns with text
+  th:last-child,
+  td:last-child {
+    width: 32rem;
+  }
+
+  @media (max-width: 767px) {
+    &,
+    tbody,
+    tr,
+    td {
+      display: block;
+    }
+
+    thead {
+      display: none;
+    }
+
+    tr {
+      padding-block: ${({ theme }) => theme.spaces[4]};
+    }
+
+    && td {
+      width: auto;
+      padding: ${({ theme }) => theme.spaces[1]} 0;
+    }
+  }
+`;
+
+// Table cells don't wrap by themselves, so a long text would push the buttons out of view
+const WrappingText = styled(Box)`
+  max-width: 36rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+`;
+
+// On a tablet, there is just enough room for all columns. Two buttons fit next to each other then
+const TEXT_WIDTH = '15rem';
+const ACTIONS_WIDTH = '17rem';
+
 const TenantsPage = () => {
   const { formatDate, formatMessage, translate } = useTenantTranslate();
   const { toggleNotification } = useNotification();
   const { allowedActions } = useRBAC(PERMISSIONS);
-  const { tenants, problems, plugins, hasFailed, create, update, change, remove, open } =
+  const { list, problems, plugins, hasFailed, isOutdated, create, update, change, remove, open } =
     useTenants();
   const [isCreating, setIsCreating] = useState(false);
   const [editing, setEditing] = useState<Tenant>();
@@ -75,63 +125,60 @@ const TenantsPage = () => {
     } catch (error) {
       toggleNotification({
         type: 'danger',
-        message: error instanceof Error ? error.message : translate('error.unknown'),
+        message: getErrorMessage(error) ?? translate('error.unknown'),
       });
     } finally {
       setBusyId(undefined);
     }
   };
 
-  if (hasFailed && !tenants) return <Page.Error />;
-  if (!tenants) return <Page.Loading />;
+  if (hasFailed && !list) return <Page.Error />;
+  if (!list) return <Page.Loading />;
+  const { tenants, keepDeletedForDays } = list;
 
   const renderActions = (tenant: Tenant) => {
     const { id, status } = tenant;
     const changes = [canRetry(tenant) ? RETRY : undefined, CHANGES[status]];
-    const isBusy = busyId === id;
+
+    const renderButton = (
+      label: TenantKeys,
+      variant: ButtonProps['variant'],
+      onClick: () => void
+    ) => (
+      <Button
+        key={label}
+        variant={variant}
+        size="S"
+        disabled={busyId === id}
+        // Every row has the same buttons, so a screen reader has to say whose this one is
+        aria-label={`${translate(label)} ${id}`}
+        onClick={onClick}
+      >
+        {translate(label)}
+      </Button>
+    );
 
     return (
-      <Flex gap={2}>
-        {status === 'ready' && allowedActions.canOpen && (
-          <Button
-            variant="secondary"
-            size="S"
-            disabled={isBusy}
-            onClick={() => perform(id, async () => window.location.assign(await open(id)))}
-          >
-            {translate('action.open')}
-          </Button>
-        )}
-        {SETTLED.includes(status) && allowedActions.canUpdate && (
-          <Button variant="tertiary" size="S" disabled={isBusy} onClick={() => setEditing(tenant)}>
-            {translate('action.edit')}
-          </Button>
-        )}
+      <Flex gap={2} wrap="wrap" minWidth={ACTIONS_WIDTH}>
+        {status === 'ready' &&
+          allowedActions.canOpen &&
+          renderButton('action.open', 'secondary', () =>
+            perform(id, async () => window.location.assign(await open(id)))
+          )}
+        {SETTLED.includes(status) &&
+          allowedActions.canUpdate &&
+          renderButton('action.edit', 'tertiary', () => setEditing(tenant))}
         {changes.map(
           (next) =>
             next &&
-            allowedActions[next.permission] && (
-              <Button
-                key={next.action}
-                variant="tertiary"
-                size="S"
-                disabled={isBusy}
-                onClick={() => perform(id, () => change(id, next.action))}
-              >
-                {translate(`action.${next.action}`)}
-              </Button>
+            allowedActions[next.permission] &&
+            renderButton(`action.${next.action}`, 'tertiary', () =>
+              perform(id, () => change(id, next.action))
             )
         )}
-        {SETTLED.includes(status) && allowedActions.canDelete && (
-          <Button
-            variant="danger-light"
-            size="S"
-            disabled={isBusy}
-            onClick={() => setDeleting(tenant)}
-          >
-            {translate('action.delete')}
-          </Button>
-        )}
+        {SETTLED.includes(status) &&
+          allowedActions.canDelete &&
+          renderButton('action.delete', 'danger-light', () => setDeleting(tenant))}
       </Flex>
     );
   };
@@ -153,9 +200,11 @@ const TenantsPage = () => {
           </Typography>
         </Status>
         {status === 'deleted' && purgeAt && (
-          <Typography variant="pi" textColor="neutral600">
-            {translate('status.purge_at', { date: formatDate(purgeAt, { dateStyle: 'long' }) })}
-          </Typography>
+          <WrappingText minWidth={TEXT_WIDTH}>
+            <Typography variant="pi" textColor="neutral600">
+              {translate('status.purge_at', { date: formatDate(purgeAt, { dateStyle: 'long' }) })}
+            </Typography>
+          </WrappingText>
         )}
         {isUpdating && (
           <Typography variant="pi" textColor="neutral600">
@@ -163,12 +212,11 @@ const TenantsPage = () => {
           </Typography>
         )}
         {reason && (
-          // Table cells don't wrap by themselves, so a long reason would push the buttons out of view
-          <Box maxWidth="36rem" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+          <WrappingText minWidth={TEXT_WIDTH}>
             <Typography variant="pi" textColor="danger600">
               {reason}
             </Typography>
-          </Box>
+          </WrappingText>
         )}
       </Flex>
     );
@@ -189,10 +237,15 @@ const TenantsPage = () => {
         }
       />
       <Layouts.Content>
+        {isOutdated && (
+          <Box paddingBottom={4}>
+            <Alert variant="warning">{translate('page.outdated')}</Alert>
+          </Box>
+        )}
         {tenants.length === 0 ? (
           <EmptyStateLayout content={translate('page.empty')} />
         ) : (
-          <Table colCount={COLUMNS.length} rowCount={tenants.length + 1}>
+          <TenantTable colCount={COLUMNS.length} rowCount={tenants.length + 1}>
             <Thead>
               <Tr>
                 {COLUMNS.map((column) => (
@@ -204,24 +257,29 @@ const TenantsPage = () => {
             </Thead>
             <Tbody>
               {tenants.map((tenant) => (
-                <Tr key={tenant.id}>
+                // Some browsers don't see a row in it any more when it isn't shown as one
+                <Tr key={tenant.id} role="row">
                   <Td>
-                    <Typography fontWeight="semiBold">{tenant.id}</Typography>
+                    <WrappingText minWidth="7rem">
+                      <Typography fontWeight="semiBold">{tenant.id}</Typography>
+                    </WrappingText>
                   </Td>
                   <Td>
-                    <Typography>{tenant.hostname}</Typography>
-                    {tenant.associatedHostnames.length > 0 && (
-                      <Typography tag="p" variant="pi" textColor="neutral600">
-                        {tenant.associatedHostnames.join(', ')}
-                      </Typography>
-                    )}
+                    <WrappingText minWidth={TEXT_WIDTH}>
+                      <Typography>{tenant.hostname}</Typography>
+                      {tenant.associatedHostnames.length > 0 && (
+                        <Typography tag="p" variant="pi" textColor="neutral600">
+                          {tenant.associatedHostnames.join(', ')}
+                        </Typography>
+                      )}
+                    </WrappingText>
                   </Td>
                   <Td>{renderStatus(tenant)}</Td>
                   <Td>{renderActions(tenant)}</Td>
                 </Tr>
               ))}
             </Tbody>
-          </Table>
+          </TenantTable>
         )}
       </Layouts.Content>
       <Dialog.Root
@@ -231,7 +289,9 @@ const TenantsPage = () => {
         <Dialog.Content>
           <Dialog.Header>{translate('delete.title', { id: deleting?.id ?? '' })}</Dialog.Header>
           <Dialog.Body icon={<Trash fill="danger600" />}>
-            {translate(deleting?.isUnused ? 'delete.body_unused' : 'delete.body')}
+            {translate(deleting?.isUnused ? 'delete.body_unused' : 'delete.body', {
+              days: keepDeletedForDays,
+            })}
           </Dialog.Body>
           <Dialog.Footer>
             <Dialog.Cancel>

@@ -41,20 +41,33 @@ export type NewTenant = TenantChanges & {
   admin: { email: string; firstname: string; lastname: string; password?: string };
 };
 
+type TenantList = {
+  tenants: Tenant[];
+  /** How long a tenant can be restored after it was deleted */
+  keepDeletedForDays: number;
+};
+
 const POLL_MS = 2000;
+// A server that hangs never says that something is wrong
+const MAX_WAIT_MS = 10_000;
 
 /** Loads the tenants, and keeps the list up to date while any of them are being set up */
 export const useTenants = () => {
   const { get, post, put, del } = useFetchClient();
-  const [tenants, setTenants] = useState<Tenant[]>();
+  const [list, setList] = useState<TenantList>();
   const [problems, setProblems] = useState<Record<string, string>>({});
+  // Goes up when something was changed, because a problem can be over then
+  const [changes, setChanges] = useState(0);
   const [plugins, setPlugins] = useState<Plugin[]>([]);
   const [hasFailed, setHasFailed] = useState(false);
 
   const reload = useCallback(async () => {
     try {
-      const { data } = await get<{ data: Tenant[] }>(`/${PLUGIN_ID}/tenants`);
-      setTenants(data.data);
+      const { data } = await get<{ data: Tenant[]; meta: Omit<TenantList, 'tenants'> }>(
+        `/${PLUGIN_ID}/tenants`,
+        { signal: AbortSignal.timeout(MAX_WAIT_MS) }
+      );
+      setList({ tenants: data.data, ...data.meta });
       setHasFailed(false);
     } catch {
       setHasFailed(true);
@@ -74,27 +87,51 @@ export const useTenants = () => {
 
   // Nothing is working on one that was interrupted, so there is nothing to wait for
   const isBusy =
-    tenants?.some(
+    list?.tenants.some(
       ({ status, isInterrupted, isUpdating }) =>
         (status === 'provisioning' && !isInterrupted) || status === 'purging' || isUpdating
     ) ?? false;
+  const isOutdated = list !== undefined && hasFailed;
+  const isWaiting = isBusy || isOutdated;
   useEffect(() => {
-    if (!isBusy) return;
-    const timer = setInterval(reload, POLL_MS);
-    return () => clearInterval(timer);
-  }, [isBusy, reload]);
+    if (!isWaiting) return;
+    let timer: number | undefined;
+    let isStopped = false;
+    const waitAndReload = () => {
+      timer = window.setTimeout(async () => {
+        await reload();
+        if (!isStopped) waitAndReload();
+      }, POLL_MS);
+    };
+    waitAndReload();
+    return () => {
+      isStopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [isWaiting, reload]);
 
   // Not each time the list is loaded, because this looks at the database of every tenant
-  const isSettled = tenants !== undefined && !isBusy;
+  const isSettled = list !== undefined && !isWaiting;
   useEffect(() => {
     if (!isSettled) return;
+    // An older answer can arrive after a newer one
+    let isLatest = true;
+    const save = (found: { id: string; problem: string }[]) => {
+      if (isLatest) setProblems(Object.fromEntries(found.map(({ id, problem }) => [id, problem])));
+    };
     get<{ data: { id: string; problem: string }[] }>(`/${PLUGIN_ID}/problems`)
-      .then(({ data }) =>
-        setProblems(Object.fromEntries(data.data.map(({ id, problem }) => [id, problem])))
-      )
+      .then(({ data }) => save(data.data))
       // The list itself is still right
-      .catch(() => setProblems({}));
-  }, [get, isSettled]);
+      .catch(() => save([]));
+    return () => {
+      isLatest = false;
+    };
+  }, [get, isSettled, changes]);
+
+  const reloadAfterChange = async () => {
+    await reload();
+    setChanges((previous) => previous + 1);
+  };
 
   /** Returns the link for the first admin user, unless the tenant was created with their password */
   const create = async (tenant: NewTenant): Promise<string | undefined> => {
@@ -102,23 +139,23 @@ export const useTenants = () => {
       `/${PLUGIN_ID}/tenants`,
       tenant
     );
-    await reload();
+    await reloadAfterChange();
     return data.data.registrationUrl;
   };
 
   const update = async (id: string, changes: TenantChanges) => {
     await put(`/${PLUGIN_ID}/tenants/${id}`, changes);
-    await reload();
+    await reloadAfterChange();
   };
 
   const change = async (id: string, action: 'retry' | 'pause' | 'resume' | 'restore') => {
     await post(`/${PLUGIN_ID}/tenants/${id}/${action}`);
-    await reload();
+    await reloadAfterChange();
   };
 
   const remove = async (id: string) => {
     await del(`/${PLUGIN_ID}/tenants/${id}`);
-    await reload();
+    await reloadAfterChange();
   };
 
   /** Returns a link that signs this user in to the tenant */
@@ -127,5 +164,17 @@ export const useTenants = () => {
     return data.data.url;
   };
 
-  return { tenants, problems, plugins, hasFailed, create, update, change, remove, open };
+  return {
+    list,
+    problems,
+    plugins,
+    hasFailed,
+    /** Whether the list can have changed since, because Strapi doesn't answer */
+    isOutdated,
+    create,
+    update,
+    change,
+    remove,
+    open,
+  };
 };
