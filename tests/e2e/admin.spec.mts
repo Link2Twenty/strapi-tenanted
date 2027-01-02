@@ -403,6 +403,23 @@ test('says when Strapi does not answer, and goes on when it is back', async ({ p
   await expectReady(page, 'acme');
 });
 
+test('says what is wrong while another tenant is still busy', async ({ page }) => {
+  const tenant = { associatedHostnames: [], status: 'ready', error: null };
+  const data = [
+    { ...tenant, id: 'acme', hostname: 'acme.localhost', isUpdating: true },
+    { ...tenant, id: 'hooli', hostname: 'hooli.localhost' },
+  ];
+  await page.route('**/strapi-tenanted/tenants', (route) => route.fulfill({ json: { data } }));
+  const problem = "Its database can't be read";
+  await page.route('**/strapi-tenanted/problems', (route) =>
+    route.fulfill({ json: { data: [{ id: 'hooli', problem }] } })
+  );
+  await openAsRoot(page);
+  await expect(tenantRow(page, 'acme').getByText('Updating after a change')).toBeVisible();
+  await expect(tenantRow(page, 'hooli').getByText('Not working')).toBeVisible();
+  await expect(tenantRow(page, 'hooli').getByText(problem)).toBeVisible();
+});
+
 test('says which tenant does not work', async ({ page }) => {
   await withRoot((connection) => connection.query('DROP TABLE `e2e-hooli`.strapi_database_schema'));
   await openAsRoot(page);
