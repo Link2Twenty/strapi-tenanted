@@ -26,7 +26,10 @@ const answer =
     try {
       ctx.body = { data: await action(ctx) };
     } catch (error) {
-      if (error instanceof RequestError) ctx.throw(error.status, error.message);
+      if (error instanceof RequestError) {
+        const { status, message, field } = error;
+        ctx.throw(status, message, { details: { field } });
+      }
       throw error;
     }
   };

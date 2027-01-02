@@ -83,7 +83,7 @@ Each of these returns a tenant, or a list of them:
 
 ## Errors
 
-Errors have Strapi's own shape, with a message that says what is wrong:
+Errors have Strapi's own shape, with a message that says what is wrong. If that is the value of one field, `details.field` has its name, such as `hostname` or `admin.email`.
 
 ```json
 {

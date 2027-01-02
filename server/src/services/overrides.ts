@@ -1,6 +1,6 @@
 import { ALWAYS_ON } from '../utils/always-on';
 import { decryptJson } from '../utils/encryption';
-import { RequestError } from '../utils/errors';
+import { checkField, RequestError } from '../utils/errors';
 import { getService } from '../utils/get-service';
 import { startsEarlier } from '../utils/starts-earlier';
 import { isRecord } from '../utils/validation';
@@ -221,9 +221,11 @@ const createOverrides = ({ strapi }: { strapi: Core.Strapi }) => {
     /** The settings after a change, which is what the tenant had with what was sent on top */
     change(tenantId: string, current: ConfigOverrides, changes: ConfigOverrides): ConfigOverrides {
       const config = patch(current, changes) as ConfigOverrides;
-      assertPlugins(config.plugins, changes.plugins);
-      assertAllowed(config);
-      assertOwnSecret(config, tenantId);
+      checkField('config', () => {
+        assertPlugins(config.plugins, changes.plugins);
+        assertAllowed(config);
+        assertOwnSecret(config, tenantId);
+      });
       return config;
     },
 

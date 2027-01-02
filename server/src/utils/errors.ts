@@ -43,6 +43,8 @@ export class TenantNotReadyError extends Error {
 /** The caller asked for something that can't be done. The message is safe to send to them */
 export class RequestError extends Error {
   status: 400 | 404 | 409;
+  /** Which field of the input is wrong, if it is a single one. A form can show the message there */
+  field?: string;
 
   constructor(status: RequestError['status'], message: string) {
     super(message);
@@ -50,3 +52,13 @@ export class RequestError extends Error {
     this.status = status;
   }
 }
+
+/** Runs something that checks one field of the input, and notes that in its error */
+export const checkField = <T>(field: string, check: () => T): T => {
+  try {
+    return check();
+  } catch (error) {
+    if (error instanceof RequestError) error.field = field;
+    throw error;
+  }
+};
