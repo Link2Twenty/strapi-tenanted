@@ -1,9 +1,10 @@
 import { useState } from 'react';
 
-import { Box, Button, Field, Flex, Modal, TextInput, Typography } from '@strapi/design-system';
+import { Box, Flex, Modal, Typography } from '@strapi/design-system';
 import { HostnameFields, readHostnames } from './HostnameFields';
 import { NewPasswordField } from './NewPasswordField';
 import { addPlugins, PluginsField } from './PluginsField';
+import { RegistrationLink } from './RegistrationLink';
 import { readSettings, SettingsField } from './SettingsField';
 import { TenantForm } from './TenantForm';
 import { TextField } from './TextField';
@@ -25,6 +26,7 @@ type CreateTenantModalProps = {
 export const CreateTenantModal = ({ plugins, onClose, onCreate }: CreateTenantModalProps) => {
   const { translate } = useTenantTranslate();
 
+  const [isSaving, setIsSaving] = useState(false);
   const [registrationUrl, setRegistrationUrl] = useState<string>();
 
   const handleSubmit = async (form: FormData) => {
@@ -48,33 +50,20 @@ export const CreateTenantModal = ({ plugins, onClose, onCreate }: CreateTenantMo
   };
 
   return (
-    <Modal.Root open onOpenChange={(open) => !open && onClose()}>
-      <Modal.Content>
+    // Closing it while it is saving would hide how that went, and the link
+    <Modal.Root open onOpenChange={(open) => !open && !isSaving && onClose()}>
+      {/* A click next to it is easily made, and would throw away what is in it */}
+      <Modal.Content onInteractOutside={(event) => event.preventDefault()}>
         <Modal.Header>
           <Modal.Title>{translate(registrationUrl ? 'created.title' : 'page.create')}</Modal.Title>
         </Modal.Header>
         {registrationUrl ? (
-          <>
-            <Modal.Body>
-              <Flex direction="column" alignItems="stretch" gap={4}>
-                <Typography>{translate('created.instruction')}</Typography>
-                <Field.Root name="registrationUrl">
-                  <Field.Label>{translate('created.link')}</Field.Label>
-                  <TextInput
-                    value={registrationUrl}
-                    readOnly
-                    onFocus={(event: React.FocusEvent<HTMLInputElement>) => event.target.select()}
-                  />
-                </Field.Root>
-              </Flex>
-            </Modal.Body>
-            <Modal.Footer>
-              <Button onClick={onClose}>{translate('general.close')}</Button>
-            </Modal.Footer>
-          </>
+          <RegistrationLink url={registrationUrl} onClose={onClose} />
         ) : (
           <TenantForm
             submitLabel={translate('page.create')}
+            isSaving={isSaving}
+            onSavingChange={setIsSaving}
             onClose={onClose}
             onSubmit={handleSubmit}
           >

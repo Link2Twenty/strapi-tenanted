@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Button, Flex, Modal, Typography } from '@strapi/design-system';
 import { isFetchError } from '@strapi/strapi/admin';
 
+import { getErrorMessage } from '../utils/getErrorMessage';
+
 // Hooks
 import { FormErrorContext } from '../utils/useFieldError';
 import { useTenantTranslate } from '../utils/useTenantTranslate';
@@ -13,10 +15,16 @@ import type { FormError } from '../utils/useFieldError';
 type TenantFormProps = {
   children: React.ReactNode;
   submitLabel: string;
+  /** The dialog needs to know this as well, because it can't be closed in the meantime */
+  isSaving: boolean;
+  onSavingChange: (isSaving: boolean) => void;
   onClose: () => void;
   /** If this fails, the form stays open and shows why */
   onSubmit: (form: FormData) => Promise<void>;
 };
+
+// The dialog can't be closed while it is saving, and a server that hangs would keep it open forever
+const MAX_WAIT_MS = 30_000;
 
 /** Something that is wrong with one field, which was found before anything was sent */
 export class FieldError extends Error {
@@ -37,11 +45,17 @@ const findField = (reason: unknown): string | undefined => {
 };
 
 /** The content of a dialog that creates or changes a tenant, with errors where they can be seen */
-export const TenantForm = ({ children, submitLabel, onClose, onSubmit }: TenantFormProps) => {
+export const TenantForm = ({
+  children,
+  submitLabel,
+  isSaving,
+  onSavingChange,
+  onClose,
+  onSubmit,
+}: TenantFormProps) => {
   const { formatMessage, translate } = useTenantTranslate();
 
   const ref = useRef<HTMLFormElement>(null);
-  const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<FormError>();
 
   const findInput = (name: string) => ref.current?.elements.namedItem(name) as HTMLElement | null;
@@ -57,18 +71,26 @@ export const TenantForm = ({ children, submitLabel, onClose, onSubmit }: TenantF
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    setIsSaving(true);
+    let timer: number | undefined;
+    const tooLong = new Promise<never>((_resolve, reject) => {
+      timer = window.setTimeout(reject, MAX_WAIT_MS);
+    });
+    onSavingChange(true);
     setError(undefined);
     try {
-      await onSubmit(new FormData(event.currentTarget));
+      await Promise.race([onSubmit(new FormData(event.currentTarget)), tooLong]);
     } catch (reason) {
       const field = findField(reason);
       setError({
-        message: reason instanceof Error ? reason.message : translate('error.unknown'),
+        message:
+          reason instanceof FieldError
+            ? reason.message
+            : (getErrorMessage(reason) ?? translate('form.error')),
         field: field && findInput(field) ? field : undefined,
       });
     } finally {
-      setIsSaving(false);
+      window.clearTimeout(timer);
+      onSavingChange(false);
     }
   };
 
@@ -88,7 +110,7 @@ export const TenantForm = ({ children, submitLabel, onClose, onSubmit }: TenantF
         </Box>
       )}
       <Modal.Footer>
-        <Button variant="tertiary" onClick={onClose}>
+        <Button variant="tertiary" disabled={isSaving} onClick={onClose}>
           {formatMessage({ id: 'app.components.Button.cancel', defaultMessage: 'Cancel' })}
         </Button>
         <Button type="submit" loading={isSaving}>
