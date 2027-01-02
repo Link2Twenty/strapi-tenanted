@@ -15,13 +15,17 @@ const MAX_WAIT_MS = 5_000;
 
 /** Finds the tenants that don't work, which Strapi's own health check knows nothing about */
 const createHealth = ({ strapi }: { strapi: Core.Strapi }) => {
+  const overrides = getService(strapi, 'overrides');
   const provisioner = getService(strapi, 'provisioner');
   const registry = getService(strapi, 'registry');
   const tenancy = getService(strapi, 'tenancy');
 
-  const checkDatabase = async (id: string): Promise<string | null> => {
+  const checkTenant = async (id: string): Promise<string | null> => {
     const tenant = registry.get(id);
     if (!tenant) return null;
+    if (!overrides.canRead(tenant)) {
+      return 'Its own settings can\'t be read. Check "secrets.encryptionKey" in config/admin';
+    }
 
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<string>((resolve) => {
@@ -52,7 +56,7 @@ const createHealth = ({ strapi }: { strapi: Core.Strapi }) => {
   }: TenantDetails): Promise<string | null> => {
     if (error) return error;
     if (isInterrupted) return 'A server stopped while it was being set up. Try it again';
-    return status === 'ready' ? checkDatabase(id) : null;
+    return status === 'ready' ? checkTenant(id) : null;
   };
 
   return {

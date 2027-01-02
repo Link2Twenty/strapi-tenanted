@@ -146,6 +146,33 @@ describe('Health', () => {
     );
   });
 
+  it('finds a tenant whose settings can not be read, which does not hide the others', async () => {
+    await app.tenancy.runInControlDatabase(() =>
+      app.strapi.db
+        .query('plugin::strapi-tenanted.tenant')
+        .update({ where: { tenantId: 'acme' }, data: { config: 'made with another key' } })
+    );
+    const listed = await app.provisioner.list();
+    assert.deepEqual(
+      listed.map(({ id, configPaths }) => [id, configPaths]),
+      [
+        ['acme', []],
+        ['globex', []],
+      ]
+    );
+
+    const { problems } = await health.check();
+    assert.equal(problems.length, 1);
+    assert.equal(problems[0].id, 'acme');
+    assert.match(problems[0].problem, /settings can't be read. Check "secrets.encryptionKey"/);
+
+    // Otherwise the ones that can't be read would be lost
+    await assert.rejects(app.provisioner.update('acme', { config: { custom: { color: 'red' } } }), {
+      status: 409,
+      message: /The settings of "acme" can't be read/,
+    });
+  });
+
   it('does not wait forever for a database that hangs', async (t) => {
     const { checkDatabase } = app.tenancy;
     app.tenancy.checkDatabase = (tenant) =>
