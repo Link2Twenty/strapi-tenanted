@@ -60,6 +60,10 @@
       "type": "text",
       "private": true
     },
+    "hasOwnKey": {
+      "type": "boolean",
+      "default": false
+    },
     "admin": {
       "type": "text",
       "private": true

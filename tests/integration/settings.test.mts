@@ -110,6 +110,19 @@ describe("Tenants' own settings in the playground", () => {
     assert.ok(!JSON.stringify(taken.json).includes(OLD.jwtSecret));
   });
 
+  it('have an encryption key that only works for them', async () => {
+    const { encrypt, decrypt } = app.strapi.service('admin::encryption') as any;
+    const encrypted = app.tenancy.run('globex', () => encrypt('token'));
+    const decryptAt = (id: string, value: string) => app.tenancy.run(id, () => decrypt(value));
+    assert.equal(decryptAt('globex', encrypted), 'token');
+    assert.equal(decryptAt('acme', encrypted), null);
+
+    // Someone who got to see the control database, and has a database server of their own
+    const { connection } = app.tenancy.run('acme', () => app.tenancy.current()!);
+    assert.equal(decryptAt('globex', connection!), null);
+    assert.ok(app.tenancy.runInControlDatabase(() => decrypt(connection)));
+  });
+
   it('are all kept when they are changed at the same time', async () => {
     // Several times, because they have to overlap in the database as well
     for (const round of ['a', 'b', 'c', 'd', 'e']) {

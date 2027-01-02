@@ -10,6 +10,7 @@ import type { ConfigOverrides } from '../utils/validation';
 import type { Tenant } from './registry';
 
 export const USERS_JWT_SECRET = 'plugin::users-permissions.jwtSecret';
+export const ENCRYPTION_KEY = 'admin.secrets.encryptionKey';
 
 // Strapi reads these once, when it starts, and it only starts once for all tenants
 const STARTUP_SECTIONS = ['server', 'database', 'middlewares', 'features'];

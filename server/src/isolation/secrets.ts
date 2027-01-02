@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 
-import { USERS_JWT_SECRET } from '../services/overrides';
+import { ENCRYPTION_KEY, USERS_JWT_SECRET } from '../services/overrides';
 import { overrideConfig } from '../utils/override-config';
+import { isRecord } from '../utils/validation';
 
 import type { Core } from '@strapi/strapi';
 import type { Overrides } from '../services/overrides';
@@ -11,6 +12,13 @@ const KEY_PAIR_ALGORITHM_RE = /^(RS|ES|PS)/;
 
 export const deriveSecret = (secret: string, tenantUid: string): string =>
   crypto.createHmac('sha256', secret).update(`strapi-tenanted:${tenantUid}`).digest('hex');
+
+/** Changes one value in an object, however deep it is, without changing the object itself */
+const changeAt = (value: unknown, path: string[], change: (value: unknown) => unknown): unknown => {
+  const [key, ...rest] = path;
+  if (key === undefined) return change(value);
+  return isRecord(value) ? { ...value, [key]: changeAt(value[key], rest, change) } : value;
+};
 
 /**
  * Gives each tenant its own secrets for tokens and cookies, worked out from the ones in the config.
@@ -35,6 +43,17 @@ export const isolateSecrets = (strapi: Core.Strapi, tenancy: Tenancy, overrides:
     if (name !== USERS_JWT_SECRET) return value;
     const tenant = tenancy.current();
     return tenant && overrides.get(tenant, name) ? value : forCurrentTenant(value);
+  });
+
+  // Strapi encrypts API tokens with this, and plugins what they store. The plugin encrypts the passwords of
+  // everyone's databases with the same one. A customer with a database server of their own can put anything
+  // in their database, and Strapi would decrypt it and show it to them.
+  overrideConfig(strapi, (name, value) => {
+    const isPartOfIt = `${ENCRYPTION_KEY}.`.startsWith(`${name}.`);
+    const tenant = tenancy.current();
+    if (!isPartOfIt || !tenant?.hasOwnKey || overrides.get(tenant, ENCRYPTION_KEY)) return value;
+    const path = ENCRYPTION_KEY.slice(name.length + 1);
+    return changeAt(value, path ? path.split('.') : [], forCurrentTenant);
   });
 
   // Koa signs cookies with these. A session is a cookie with everything that it remembers in it, so with

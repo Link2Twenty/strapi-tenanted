@@ -84,7 +84,9 @@ These are in the control database. Strapi creates the tables in every database, 
 
 Each tenant's database also has a small table, `strapi_tenanted_owner`, that says whose it is. The plugin looks there before a tenant [moves to another database](../../databases/#move-to-another-server). It isn't a content type, because `strapi import` would then replace it.
 
-Encrypted values use Strapi's own `admin::encryption`, always with your key, also if a tenant has one of their own.
+Encrypted values in the control database use Strapi's own `admin::encryption`, always with your key.
+
+What is encrypted in a tenant's own database, such as their API tokens, has a key of their own, worked out from yours. Otherwise, a customer with a database server of their own could let Strapi decrypt something that came from the control database. Tenants that you created before 0.4.0 still use your key there, because nothing could read what they have otherwise.
 
 ## When something goes wrong
 

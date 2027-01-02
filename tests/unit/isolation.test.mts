@@ -54,6 +54,38 @@ describe('Isolation', () => {
       globalThis.strapi = app.strapi;
     });
 
+    it('encrypts what is in the database of a new tenant with a key of its own', async () => {
+      const secrets = { encryptionKey: 'shared-key', other: 'x' };
+      const other = await createApp({
+        tenants: ['before'],
+        config: { 'admin.secrets': secrets, admin: { url: '/admin', secrets } },
+      });
+      try {
+        for (const id of ['acme', 'globex']) {
+          const connection = other.connectionOf(id);
+          await other.provisioner.create({ id, hostname: `${id}.test`, connection });
+        }
+        // Strapi reads the section, and others can read only the key, or everything
+        const read = () => {
+          const { config } = other.strapi;
+          const section = config.get('admin.secrets') as typeof secrets;
+          const admin = config.get('admin') as { url: string; secrets: typeof secrets };
+          const key = config.get('admin.secrets.encryptionKey') as string;
+          assert.deepEqual(section, { encryptionKey: key, other: 'x' });
+          assert.deepEqual(admin.secrets, section);
+          return key;
+        };
+        const keys = ['acme', 'globex'].map((id) => other.tenancy.run(id, read));
+        assert.equal(new Set([...keys, 'shared-key']).size, 3);
+        // Nothing could read what this one has already, and the passwords of all databases have the shared one
+        assert.equal(other.tenancy.run('before', read), 'shared-key');
+        assert.equal(other.tenancy.runInControlDatabase(read), 'shared-key');
+      } finally {
+        await other.stop();
+        globalThis.strapi = app.strapi;
+      }
+    });
+
     it('leaves other settings alone', () => {
       app.tenancy.run('acme', () => {
         assert.equal(app.strapi.config.get('admin.auth.secret'), 'admin-secret');

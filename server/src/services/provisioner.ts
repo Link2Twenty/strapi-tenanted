@@ -46,6 +46,8 @@ type TenantRow = {
   /** Whether the place for files was set up, and so has to be removed as well */
   hasStorage: boolean | null;
   config: string | null;
+  /** Whether what is encrypted in the tenant's database has a key of its own */
+  hasOwnKey: boolean | null;
   admin: string | null;
   createdAt: string;
   updatedAt: Date | string;
@@ -568,6 +570,7 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
               connection: connection ? encryptJson(strapi, connection) : null,
               storage: settings ? encryptJson(strapi, settings) : null,
               config: writeConfig(config),
+              hasOwnKey: true,
               hasStorage: false,
               hasDatabase: false,
               isUnused: true,

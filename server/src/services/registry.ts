@@ -35,6 +35,11 @@ export type Tenant = {
   storage: string | null;
   /** Encrypted. The settings that this tenant has instead of the shared ones */
   config: string | null;
+  /**
+   * Whether what is encrypted in their database has a key of its own. Not for a tenant from before there
+   * were such keys, because nothing could read what they already have.
+   */
+  hasOwnKey: boolean;
 };
 
 const TENANTS_TABLE = 'strapi_tenanted_tenants';
@@ -75,10 +80,12 @@ const createRegistry = ({ strapi }: { strapi: Core.Strapi }) => {
     const rows = await table(TENANTS_TABLE).select('*');
 
     tenants = new Map(
-      rows.map(({ tenant_id: id, document_id: uid, state, connection, storage, config }) => [
-        id,
-        { id, uid, state, connection, storage, config, hostname: '', associatedHostnames: [] },
-      ])
+      rows.map((row) => {
+        const { tenant_id: id, document_id: uid, state, connection, storage, config } = row;
+        const hasOwnKey = Boolean(row.has_own_key);
+        const tenant = { id, uid, state, connection, storage, config, hasOwnKey };
+        return [id, { ...tenant, hostname: '', associatedHostnames: [] }];
+      })
     );
     tenantsByHostname = new Map();
     tenantsByAnyHostname = new Map();
