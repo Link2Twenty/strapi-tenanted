@@ -52,4 +52,21 @@ describe('The command, outside a Strapi project', () => {
     assert.equal(status, 1);
     assert.match(stderr, /^Unknown option '--concurency'/);
   });
+
+  it('says what is wrong with a command', () => {
+    for (const [args, message] of [
+      [['migarte'], /^There is no command "migarte"\. Run "strapi-tenanted --help"/],
+      [['toString'], /^There is no command "toString"/],
+      [['migrate', '--name', 'shop'], /^"migrate" has no option "--name"/],
+      [['init', '--concurrency', '2'], /^"init" has no option "--concurrency"/],
+      [['init', 'shop'], /^"init" doesn't take "shop"\. .*--name/],
+      [['migrate', '--concurrency', 'two'], /^"--concurrency" must be a whole number .* not "two"/],
+      [['migrate', '--concurrency', '0'], /^"--concurrency" must be a whole number above 0/],
+      [[], /^Usage: strapi-tenanted <command>/],
+    ] as const) {
+      const { status, stdout, stderr } = run(empty, ...args);
+      assert.deepEqual([status, stdout], [1, ''], args.join(' '));
+      assert.match(stderr, message);
+    }
+  });
 });

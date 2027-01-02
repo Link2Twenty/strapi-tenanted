@@ -28,6 +28,13 @@ migrate [tenant...]
   tenant ids, it does that for every tenant that is running or paused.
   --concurrency <number>         How many at the same time. 4 by default`;
 
+/** The options of each command. The others would do nothing, so they are refused */
+const COMMANDS: Record<string, string[] | undefined> = {
+  init: ['control-hostname', 'database-user', 'name', 'yes'],
+  migrate: ['concurrency'],
+};
+const SEE_HELP = 'Run "strapi-tenanted --help" to see what there is';
+
 // Before Strapi reads .env
 const inherited = new Set(Object.keys(process.env));
 
@@ -146,7 +153,7 @@ const main = async () => {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
-      concurrency: { type: 'string', default: '4' },
+      concurrency: { type: 'string' },
       'control-hostname': { type: 'string' },
       'database-user': { type: 'string' },
       name: { type: 'string' },
@@ -157,7 +164,16 @@ const main = async () => {
   const [command, ...ids] = positionals;
   if (values.help) return console.log(USAGE);
 
-  if (command === 'init' && ids.length === 0) {
+  if (command === undefined) throw new Error(USAGE);
+  const options = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
+  if (!options) throw new Error(`There is no command "${command}". ${SEE_HELP}`);
+  const wrong = Object.keys(values).find((name) => !options.includes(name));
+  if (wrong) throw new Error(`"${command}" has no option "--${wrong}". ${SEE_HELP}`);
+
+  if (command === 'init') {
+    if (ids.length > 0) {
+      throw new Error(`"init" doesn't take "${ids[0]}". To start names with it, use --name`);
+    }
     return initThisProject({
       controlHostname: values['control-hostname'],
       databaseUser: values['database-user'],
@@ -166,9 +182,11 @@ const main = async () => {
     });
   }
 
-  const concurrency = Number(values.concurrency);
-  if (command !== 'migrate' || !Number.isInteger(concurrency) || concurrency < 1) {
-    throw new Error(USAGE);
+  const concurrency = Number(values.concurrency ?? 4);
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new Error(
+      `"--concurrency" must be a whole number above 0, and not "${values.concurrency}"`
+    );
   }
   if (process.env.STRAPI_TENANT) throw new Error('Unset STRAPI_TENANT before migrating');
 
