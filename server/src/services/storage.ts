@@ -159,16 +159,25 @@ const createStorage = ({ strapi }: { strapi: Core.Strapi }) => {
 
     /** Prepares the place for a new tenant's files */
     async setUp(tenant: Tenant): Promise<void> {
+      const folder = path.join(directory, tenant.id);
+      let isCreated = false;
       try {
         if (isLocal) {
           await fs.mkdir(directory, { recursive: true });
           // Fails if it exists, so a new tenant never gets files that were left behind
-          await fs.mkdir(path.join(directory, tenant.id));
+          await fs.mkdir(folder);
+          isCreated = true;
           await fs.mkdir(path.join(getPublicDir(tenant.id), 'uploads'), { recursive: true });
         }
         const details = describe(tenant);
         await uploads.setUp?.(details, resolveOptions(details));
       } catch (error) {
+        // Created just now. Trying again, or another tenant with this id, would find it and fail
+        if (isCreated) {
+          await fs
+            .rm(folder, { recursive: true, force: true })
+            .catch((removeError) => strapi.log.error(removeError));
+        }
         const { message } = error as Error;
         throw new Error(`Could not prepare the storage: ${message}`, { cause: error });
       }
