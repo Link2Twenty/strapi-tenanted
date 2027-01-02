@@ -168,6 +168,54 @@ test('shows what is wrong at the field that it is about', async ({ page }) => {
   await expect(tenantRow(page, 'umbrella')).toHaveCount(0);
 });
 
+test('does not lose the link for the first admin', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const registrationUrl = 'https://umbrella.example.com/admin/auth/register?registrationToken=a';
+  let answer = () => {};
+  await page.route('**/strapi-tenanted/tenants', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await new Promise<void>((resolve) => (answer = resolve));
+    return route.fulfill({ status: 202, json: { data: { registrationUrl } } });
+  });
+  await openAsRoot(page);
+  await page.getByRole('button', { name: 'Create a tenant' }).click();
+  const dialog = page.getByRole('dialog');
+  const clickNextToIt = () => page.mouse.click(5, 360);
+  await dialog.getByLabel(/^ID/).fill('umbrella');
+  await dialog.getByLabel(/^Hostname/).fill('umbrella.localhost');
+  await dialog.getByLabel(/^First name/).fill('Alice');
+  await dialog.getByLabel(/^Last name/).fill('Abernathy');
+  await dialog.getByLabel(/^Email/).fill('alice@umbrella.example.com');
+  await clickNextToIt();
+  await expect(dialog.getByLabel(/^ID/)).toHaveValue('umbrella');
+
+  await dialog.getByRole('button', { name: 'Create a tenant' }).click();
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  answer();
+  const link = dialog.getByLabel('Registration link');
+  await expect(link).toHaveValue(registrationUrl);
+  await clickNextToIt();
+  await expect(link).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.getByText('Link copied')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(registrationUrl);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('keeps what was filled in when Strapi does not answer', async ({ page }) => {
+  await openAsRoot(page);
+  await page.route('**/strapi-tenanted/tenants/*', (route) => route.abort());
+  await tenantRow(page, 'globex').getByRole('button', { name: 'Edit' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/^Associated hostnames/).fill('new.globex.localhost');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('What you filled in is still here');
+  await expect(dialog.getByLabel(/^Associated hostnames/)).toHaveValue('new.globex.localhost');
+});
+
 test('creates a tenant whose first admin already has a password', async ({ page, browser }) => {
   await openAsRoot(page);
   await page.getByRole('button', { name: 'Create a tenant' }).click();

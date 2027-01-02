@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { Modal, Typography } from '@strapi/design-system';
 import { HostnameFields, readHostnames } from './HostnameFields';
 import { addPlugins, PluginsField } from './PluginsField';
@@ -21,6 +23,8 @@ type EditTenantModalProps = {
 export const EditTenantModal = ({ tenant, plugins, onClose, onSave }: EditTenantModalProps) => {
   const { formatMessage, translate } = useTenantTranslate();
 
+  const [isSaving, setIsSaving] = useState(false);
+
   const handleSubmit = async (form: FormData) => {
     await onSave({
       ...readHostnames(form),
@@ -33,13 +37,17 @@ export const EditTenantModal = ({ tenant, plugins, onClose, onSave }: EditTenant
   };
 
   return (
-    <Modal.Root open onOpenChange={(open) => !open && onClose()}>
-      <Modal.Content>
+    // Closing it while it is saving would hide how that went
+    <Modal.Root open onOpenChange={(open) => !open && !isSaving && onClose()}>
+      {/* A click next to it is easily made, and would throw away what is in it */}
+      <Modal.Content onInteractOutside={(event) => event.preventDefault()}>
         <Modal.Header>
           <Modal.Title>{translate('edit.title', { id: tenant.id })}</Modal.Title>
         </Modal.Header>
         <TenantForm
           submitLabel={formatMessage({ id: 'global.save', defaultMessage: 'Save' })}
+          isSaving={isSaving}
+          onSavingChange={setIsSaving}
           onClose={onClose}
           onSubmit={handleSubmit}
         >
