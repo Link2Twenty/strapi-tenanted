@@ -135,6 +135,41 @@ describe('Tenants in Postgres', () => {
     assert.notEqual(await identify('second'), await identify('third'));
   });
 
+  it('keep everything that is changed at the same time', async () => {
+    const update = (id: string, body: unknown) =>
+      app.requestControl(`/api/strapi-tenanted/tenants/${id}`, {
+        method: 'PUT',
+        token: app.apiToken,
+        body,
+      });
+    // Several times, because they have to overlap in the database as well
+    for (const round of ['a', 'b', 'c', 'd', 'e']) {
+      const replyTo = `${round}@initech.test`;
+      const answers = await Promise.all([
+        update('initech', { associatedHostnames: [`${round}.initech.test`] }),
+        update('initech', {
+          config: { 'plugin::email': { settings: { defaultReplyTo: replyTo } } },
+        }),
+        update('initech', { config: { admin: { apiToken: { salt: round } } } }),
+      ]);
+      assert.deepEqual(
+        answers.map(({ status }) => status),
+        [200, 200, 200]
+      );
+      const saved = app.tenancy.run('initech', () => [
+        app.tenancy.current()!.associatedHostnames,
+        app.strapi.config.get('plugin::email.settings.defaultReplyTo'),
+        app.strapi.config.get('admin.apiToken.salt'),
+      ]);
+      assert.deepEqual(saved, [[`${round}.initech.test`], replyTo, round]);
+    }
+    const shared = { 'plugin::email': null, admin: null };
+    assert.equal(
+      (await update('initech', { associatedHostnames: [], config: shared })).status,
+      200
+    );
+  });
+
   it('can get a new password, and move to a copy of their database', async () => {
     const id = 'hooli';
     const put = (connection: unknown) =>

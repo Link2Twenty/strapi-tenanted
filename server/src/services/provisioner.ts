@@ -601,16 +601,11 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
           connection: sentConnection,
           ...changes
         } = validateTenantChanges(input);
-        const { hostname, associatedHostnames } = await provisioner.find(id);
-        const names = { hostname, associatedHostnames, ...changes };
-        await assertFree(listNames(names), id);
-
         const row = await findRow(id);
+        await assertFree([changes.hostname ?? [], changes.associatedHostnames ?? []].flat(), id);
+
         const { error } = row;
         if (sentConfig) await registry.refresh();
-        const config = sentConfig && {
-          config: writeConfig(overrides.change(id, readConfig(row), sentConfig)),
-        };
         const changed =
           sentConnection &&
           (await untilAborted(
@@ -627,13 +622,32 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
           // The plugin didn't create the new one, so it must not remove it either
           ...(isMove && { hasDatabase: false }),
         };
+        const hasNames = Object.keys(changes).length > 0;
 
         await saveUnlessTaken('One of the hostnames is already used', async () => {
           const from: Tenant['state'][] =
             isMove && !row.isUnused ? MOVABLE_STATES : ['ready', ...MOVABLE_STATES];
-          await provisioner.change(id, 'change', from, { error, ...config, ...connection });
-          await strapi.db.query(HOSTNAME).deleteMany({ where: { tenantId: id } });
-          await addHostnames(id, names);
+          await provisioner.change(id, 'change', from, { error });
+          // Other changes to this tenant wait from here on, until this one is saved. So only now it's certain
+          // what it has. What was read before can be out of date, and saving that would undo their change.
+          const latest = await findRow(id);
+
+          // The new one was made from the one that it had, and checked as a whole
+          if (connection && latest.connection !== row.connection) {
+            throw new RequestError(
+              409,
+              `Something else changed the connection of "${id}" at the same time. Try again`
+            );
+          }
+          const config = sentConfig && {
+            config: writeConfig(overrides.change(id, readConfig(latest), sentConfig)),
+          };
+          if (connection || config) await update(id, { ...connection, ...config });
+          if (hasNames) {
+            const [{ hostname, associatedHostnames }] = await describe([latest]);
+            await strapi.db.query(HOSTNAME).deleteMany({ where: { tenantId: id } });
+            await addHostnames(id, { hostname, associatedHostnames, ...changes });
+          }
         });
         await registry.refresh();
 
@@ -647,7 +661,7 @@ const createProvisioner = ({ strapi }: { strapi: Core.Strapi }) => {
         const tenant = await provisioner.find(id);
         // Migrates it again while it keeps running, because that also runs the app's bootstrap. There,
         // the app can update settings that depend on the hostnames or the config.
-        const isForApp = sentConfig || Object.keys(changes).length > 0;
+        const isForApp = sentConfig || hasNames;
         if (isForApp && tenant.status !== 'failed') provisioner.start(id);
         return tenant;
       }),

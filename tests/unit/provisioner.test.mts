@@ -283,6 +283,18 @@ describe('Creating tenants', () => {
       assert.equal((await app.provisioner.find('acme')).status, 'ready');
     });
 
+    it('keeps what others change at the same time', async () => {
+      await Promise.all([
+        update('acme', { hostname: 'cms.acme.test' }),
+        update('acme', { associatedHostnames: ['shop.acme.test'] }),
+        update('acme', { config: { custom: { color: 'red' } } }),
+        update('acme', { config: { custom: { links: { help: '/faq' } } } }),
+      ]);
+      const tenant = await app.provisioner.find('acme');
+      assert.deepEqual(namesOf(tenant), ['cms.acme.test', ['shop.acme.test']]);
+      assert.deepEqual(tenant.configPaths, ['custom.color', 'custom.links.help']);
+    });
+
     it('changes nothing if something is wrong', async () => {
       const before = await app.rows('hostname');
       for (const [changes, status] of [
@@ -429,6 +441,22 @@ describe('Creating tenants', () => {
       assert.deepEqual(await readConnection('acme'), { filename });
       // Nothing in the database is different, so there is no reason to start another Strapi
       assert.equal(migrated, 0);
+    });
+
+    it('does not overwrite one that changed while it was checking', async () => {
+      const { identify } = databases;
+      databases.identify = async (connection) => {
+        // Only the first one takes a while
+        databases.identify = identify;
+        await update('acme', { user: 'ann', password: 'second' });
+        return identify(connection);
+      };
+      await assert.rejects(update('acme', { user: 'bob', password: 'first' }), {
+        status: 409,
+        message: /changed the connection of "acme" at the same time/,
+      });
+      const filename = app.connectionOf('acme').filename;
+      assert.deepEqual(await readConnection('acme'), { filename, user: 'ann', password: 'second' });
     });
 
     it('accepts a new password when the old one does not work any more', async () => {
