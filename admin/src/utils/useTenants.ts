@@ -110,10 +110,11 @@ export const useTenants = () => {
     };
   }, [isWaiting, reload]);
 
-  // Not each time the list is loaded, because this looks at the database of every tenant
-  const isSettled = list !== undefined && !isWaiting;
+  // Not each time the list is loaded, because this looks at the database of every tenant. Also not only when
+  // nothing is busy, because that would hide the problems of the others in the meantime.
+  const canAsk = list !== undefined && !isOutdated;
   useEffect(() => {
-    if (!isSettled) return;
+    if (!canAsk) return;
     // An older answer can arrive after a newer one
     let isLatest = true;
     const save = (found: { id: string; problem: string }[]) => {
@@ -126,7 +127,7 @@ export const useTenants = () => {
     return () => {
       isLatest = false;
     };
-  }, [get, isSettled, changes]);
+  }, [get, canAsk, isBusy, changes]);
 
   const reloadAfterChange = async () => {
     await reload();
