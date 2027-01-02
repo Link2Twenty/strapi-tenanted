@@ -91,7 +91,7 @@ h2 {
 }
 
 h3 {
-  font-size: 1.1875rem;
+  font-size: 1.25rem;
   font-weight: 500;
   line-height: 1.4;
 }
@@ -161,7 +161,7 @@ code {
   border-radius: var(--radius);
   background: var(--neutral0);
   color: var(--neutral700);
-  font: 600 0.9375rem/1.4 var(--body);
+  font: 600 1rem/1.4 var(--body);
   cursor: pointer;
 }
 
@@ -237,7 +237,7 @@ code {
   align-items: center;
   gap: 10px;
   color: var(--neutral800);
-  font: 600 1.0625rem/1 var(--display);
+  font: 600 1rem/1 var(--display);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -347,7 +347,7 @@ code {
 
 .hero .hero-status {
   margin: 28px 0 0;
-  font-size: 1.0625rem;
+  font-size: 1rem;
 }
 
 .band {
@@ -495,7 +495,7 @@ code {
   position: absolute;
   left: 0;
   color: var(--primary600);
-  font: 600 1.1875rem/1.4 var(--display);
+  font: 600 1.25rem/1.4 var(--display);
 }
 
 .start .astro-code {
@@ -546,7 +546,7 @@ code {
 
 .docs-menu h2 {
   padding: 0 12px 8px;
-  font: 600 1.0625rem/1.4 var(--body);
+  font: 600 1rem/1.4 var(--body);
 }
 
 .docs-menu ul {
@@ -560,7 +560,7 @@ code {
   padding: 7px 12px;
   border-radius: var(--radius);
   color: var(--neutral700);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   line-height: 1.4;
   text-decoration: none;
 }
@@ -637,7 +637,7 @@ code {
 .prose table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 1.0625rem;
+  font-size: 1rem;
   line-height: 1.5;
 }
 
