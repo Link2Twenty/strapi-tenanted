@@ -84,17 +84,18 @@ export const useTenants = () => {
     return () => clearInterval(timer);
   }, [isBusy, reload]);
 
-  // Not each time the list is loaded, because this looks at the database of every tenant
-  const isSettled = tenants !== undefined && !isBusy;
+  // Not each time the list is loaded, because this looks at the database of every tenant. Also not only when
+  // nothing is busy, because that would hide the problems of the others in the meantime.
+  const isLoaded = tenants !== undefined;
   useEffect(() => {
-    if (!isSettled) return;
+    if (!isLoaded) return;
     get<{ data: { id: string; problem: string }[] }>(`/${PLUGIN_ID}/problems`)
       .then(({ data }) =>
         setProblems(Object.fromEntries(data.data.map(({ id, problem }) => [id, problem])))
       )
       // The list itself is still right
       .catch(() => setProblems({}));
-  }, [get, isSettled]);
+  }, [get, isLoaded, isBusy]);
 
   /** Returns the link for the first admin user, unless the tenant was created with their password */
   const create = async (tenant: NewTenant): Promise<string | undefined> => {
