@@ -2,6 +2,30 @@
 
 Notable changes to this plugin, newest first.
 
+## 0.4.0
+
+### Minor Changes
+
+- 0bd767b: Strapi doesn't start any more with a setting for the plugin that doesn't exist, and the error lists the ones that do. Before, a misspelled one did nothing, such as `seperateMemory`, and you could only find out by noticing that tenants weren't kept apart. If Strapi stops with this error after you update, correct or remove that line in `config/plugins`.
+- 645c435: If your app's `bootstrap` fails after you changed a tenant, the **Tenants** page and the health check say so, and **Try again** runs it again. The tenant keeps running. Before, this was only in the log. The API has `isUpdating`, which says whether a tenant is still being updated after a change.
+- da2b384: On the **Tenants** page, an error in a form is shown at the field that it is about, which also gets the focus. Any other error is next to the buttons. Before, it was at the end of the form, where you often had to scroll to find it. The API has the name of the field in `details.field`.
+
+### Patch Changes
+
+- c6b8dba: `strapi-tenanted init` works with a `.env` file that has the same setting twice. Before, it only replaced the first one, while Strapi uses the last one, so Strapi went on with the old database.
+- 5dacafb: The dialogs on the **Tenants** page don't close any more when you click next to them, or while they are saving. Before, that could lose the link for the first admin user, which is only shown once. There is also a button to copy it.
+- 4263f0d: Two changes to the same tenant at the same time are both kept. Before, changing only the settings could bring back the hostnames from just before someone else changed them, and two changes to the settings could undo each other. If two of them change the connection, the second one now gets a `409`.
+- 9aefd23: With Strapi's default storage, a tenant can be tried again after your `uploads.setUp` function failed. Before, every next attempt said that the folder already exists, also for a new tenant with the same ID.
+- d5dedfc: The **Tenants** page is easier to rely on:
+
+  - All buttons stay in view with long hostnames and on narrow screens. On a phone, what there is about a tenant is below each other.
+  - It looks for problems again after each change, so "Not working" goes away when it's over.
+  - It says when Strapi doesn't answer, and goes on when it's back.
+  - The question before you delete a tenant has the number of days from `keepDeletedForDays`. The API has it in `meta` of the list.
+  - Screen readers say which tenant a button is for.
+
+- 080da37: If the settings of one tenant can't be decrypted, such as after the encryption key changed, the **Tenants** page and the health check still work, and say which tenant it is and what to check. Before, both of them failed for every tenant.
+
 ## 0.3.0
 
 ### Minor Changes
