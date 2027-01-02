@@ -116,6 +116,32 @@ describe('Files', () => {
       assert.deepEqual(fs.readdirSync(folderOf('acme')), ['seed.txt']);
     });
 
+    it('leaves nothing behind when "uploads.setUp" fails, so it can be tried again', async () => {
+      const found: string[][] = [];
+      app = await createApp({
+        tenants: [],
+        uploads: {
+          async setUp({ id }) {
+            found.push(fs.readdirSync(folderOf(id)));
+            fs.writeFileSync(path.join(folderOf(id), 'welcome.txt'), '');
+            if (found.length < 3) throw new Error('Not now');
+          },
+        },
+      });
+      assert.match((await create('acme')).error!, /Could not prepare the storage: Not now/);
+      await app.provisioner.retry('acme');
+      assert.match((await waitUntilDone('acme')).error!, /Could not prepare the storage: Not now/);
+
+      // Someone else can have the id as well
+      await app.lifecycle.delete('acme');
+      while ((await app.rows('tenant')).length > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      assert.equal((await create('acme')).status, 'ready');
+      assert.deepEqual(found, [[], [], []]);
+      assert.deepEqual(fs.readdirSync(folderOf('acme')), ['welcome.txt']);
+    });
+
     it('refuses to keep tenants in the folder that every hostname serves', async () => {
       for (const directory of ['public', 'public/tenants', './public/../public/uploads']) {
         await assert.rejects(createApp({ uploads: { directory } }), /can't be in/, directory);
