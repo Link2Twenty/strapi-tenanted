@@ -4,6 +4,7 @@ import { Field, TextInput } from '@strapi/design-system';
 import { Eye, EyeStriked } from '@strapi/icons';
 
 // Hooks
+import { useFieldError } from '../utils/useFieldError';
 import { useTenantTranslate } from '../utils/useTenantTranslate';
 
 /**
@@ -12,11 +13,12 @@ import { useTenantTranslate } from '../utils/useTenantTranslate';
  */
 export const NewPasswordField = () => {
   const { translate } = useTenantTranslate();
+  const error = useFieldError('password');
 
   const [isVisible, setIsVisible] = useState(false);
 
   return (
-    <Field.Root name="password" hint={translate('form.password_hint')} width="100%">
+    <Field.Root name="password" hint={translate('form.password_hint')} error={error} width="100%">
       <Field.Label>{translate('form.password')}</Field.Label>
       <TextInput
         name="password"
@@ -32,6 +34,7 @@ export const NewPasswordField = () => {
         }
       />
       <Field.Hint />
+      <Field.Error />
     </Field.Root>
   );
 };

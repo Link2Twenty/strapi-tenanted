@@ -117,6 +117,8 @@ test('creates a tenant that its first admin can use straight away', async ({ pag
   await dialog.getByLabel(/^Email/).fill('bill@initech.example.com');
   await dialog.getByRole('button', { name: 'Create a tenant' }).click();
   await expect(dialog.getByRole('alert')).toContainText('already used');
+  // Next to the buttons, and not at the end of what scrolls
+  await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 });
 
   await dialog.getByLabel(/^ID/).fill('initech');
   await dialog.getByRole('button', { name: 'Create a tenant' }).click();
@@ -135,6 +137,37 @@ test('creates a tenant that its first admin can use straight away', async ({ pag
   await context.close();
 });
 
+test('shows what is wrong at the field that it is about', async ({ page }) => {
+  await openAsRoot(page);
+  await page.getByRole('button', { name: 'Create a tenant' }).click();
+  const dialog = page.getByRole('dialog');
+  const id = dialog.getByLabel(/^ID/);
+  const email = dialog.getByLabel(/^Email/);
+  await id.fill('Umbrella Corp');
+  await dialog.getByLabel(/^Hostname/).fill('umbrella.localhost');
+  await dialog.getByLabel(/^First name/).fill('Alice');
+  await dialog.getByLabel(/^Last name/).fill('Abernathy');
+  await email.fill('alice@umbrella.example.com');
+
+  // The form is longer than the window, so the field is out of view by now
+  await expect(id).not.toBeInViewport();
+  await email.press('Enter');
+  await expect(id).toBeFocused();
+  await expect(id).toHaveAttribute('aria-invalid', 'true');
+  await expect(id).toHaveAccessibleDescription(/must be up to 24 lowercase letters/);
+  await expect(dialog.getByText(/must be up to 24 lowercase letters/)).toBeInViewport({ ratio: 1 });
+  await expect(email).not.toHaveAttribute('aria-invalid', 'true');
+
+  // The other way around: wrong at the end, and sent from the start
+  await id.fill('umbrella');
+  await dialog.getByLabel('Password', { exact: true }).fill('weak');
+  await id.press('Enter');
+  const message = dialog.getByText(/must have at least 8 characters/);
+  await expect(message).toBeInViewport({ ratio: 1 });
+  await expect(id).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(tenantRow(page, 'umbrella')).toHaveCount(0);
+});
+
 test('creates a tenant whose first admin already has a password', async ({ page, browser }) => {
   await openAsRoot(page);
   await page.getByRole('button', { name: 'Create a tenant' }).click();
@@ -150,7 +183,7 @@ test('creates a tenant whose first admin already has a password', async ({ page,
   await dialog.getByRole('button', { name: 'Show password' }).click();
   await expect(password).toHaveAttribute('type', 'text');
   await dialog.getByRole('button', { name: 'Create a tenant' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('at least 8 characters');
+  await expect(password).toHaveAccessibleDescription(/must have at least 8 characters/);
   await password.fill(seed.password);
   await dialog.getByRole('button', { name: 'Create a tenant' }).click();
   // There is no link to pass on
@@ -231,10 +264,10 @@ test('gives a tenant settings of their own', async ({ page }) => {
   const settings = dialog.getByLabel(/^Own settings/);
   await settings.fill('{ "admin": ');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('have to be a JSON object');
+  await expect(settings).toHaveAccessibleDescription(/have to be a JSON object/);
   await settings.fill('{ "server": { "port": 80 } }');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog.getByRole('alert')).toContainText(`can't change "server"`);
+  await expect(settings).toHaveAccessibleDescription(/can't change "server"/);
   await settings.fill('{ "admin": { "apiToken": { "salt": "from-their-old-strapi" } } }');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toHaveCount(0);

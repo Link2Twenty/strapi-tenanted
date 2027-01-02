@@ -1,7 +1,7 @@
 import { X509Certificate } from 'node:crypto';
 import { createSecureContext } from 'node:tls';
 
-import { RequestError } from './errors';
+import { checkField, RequestError } from './errors';
 
 export type NewAdmin = {
   email: string;
@@ -107,19 +107,25 @@ const validateAdmin = (value: unknown): NewAdmin => {
   if (!isRecord(value)) throw new RequestError(400, '"admin" must be an object');
   refuseUnknownFields(value, ADMIN_FIELDS, 'admin.');
 
-  const read = (key: string) => {
-    const text = value[key];
-    if (typeof text !== 'string' || text.trim() === '' || text.length > 255) {
-      throw new RequestError(400, `"admin.${key}" is missing`);
-    }
-    return text.trim();
-  };
-  const admin = { email: read('email'), firstname: read('firstname'), lastname: read('lastname') };
-  if (!EMAIL_RE.test(admin.email)) throw new RequestError(400, '"admin.email" is not an email');
+  const { password } = value;
+  const read = (key: string) =>
+    checkField(`admin.${key}`, () => {
+      const text = value[key];
+      if (typeof text !== 'string' || text.trim() === '' || text.length > 255) {
+        throw new RequestError(400, `"admin.${key}" is missing`);
+      }
+      if (key === 'email' && !EMAIL_RE.test(text.trim())) {
+        throw new RequestError(400, '"admin.email" is not an email');
+      }
+      return text.trim();
+    });
   return {
-    ...admin,
-    email: admin.email.toLowerCase(),
-    ...(value.password !== undefined && { password: validatePassword(value.password) }),
+    email: read('email').toLowerCase(),
+    firstname: read('firstname'),
+    lastname: read('lastname'),
+    ...(password !== undefined && {
+      password: checkField('admin.password', () => validatePassword(password)),
+    }),
   };
 };
 
@@ -199,11 +205,7 @@ const validateConfig = (value: unknown, path = 'config'): ConfigOverrides => {
   return value;
 };
 
-export const validateNewTenant = (value: unknown): NewTenant => {
-  if (!isRecord(value)) throw new RequestError(400, 'The request needs a JSON object');
-  refuseUnknownFields(value, TENANT_FIELDS);
-
-  const { id, connection, storage, config, admin } = value;
+const validateId = (id: unknown): string => {
   if (typeof id !== 'string' || !TENANT_ID_RE.test(id) || id.length > MAX_ID_LENGTH) {
     throw new RequestError(
       400,
@@ -211,17 +213,23 @@ export const validateNewTenant = (value: unknown): NewTenant => {
     );
   }
   if (id === CONTROL_ID) throw new RequestError(400, `"${CONTROL_ID}" can't be used as an id`);
+  return id;
+};
 
+export const validateNewTenant = (value: unknown): NewTenant => {
+  if (!isRecord(value)) throw new RequestError(400, 'The request needs a JSON object');
+  refuseUnknownFields(value, TENANT_FIELDS);
+
+  const { id, hostname, associatedHostnames, connection, storage, config, admin } = value;
   return {
-    id,
-    hostname: validateHostname(value.hostname, '"hostname"'),
-    associatedHostnames: validateHostnames(
-      value.associatedHostnames ?? [],
-      '"associatedHostnames"'
+    id: checkField('id', () => validateId(id)),
+    hostname: checkField('hostname', () => validateHostname(hostname, '"hostname"')),
+    associatedHostnames: checkField('associatedHostnames', () =>
+      validateHostnames(associatedHostnames ?? [], '"associatedHostnames"')
     ),
     connection: connection === undefined ? undefined : validateConnection(connection),
     storage: storage === undefined ? undefined : validateStorage(storage),
-    config: config === undefined ? undefined : validateConfig(config),
+    config: config === undefined ? undefined : checkField('config', () => validateConfig(config)),
     admin: admin === undefined ? undefined : validateAdmin(admin),
   };
 };
@@ -236,11 +244,15 @@ export const validateTenantChanges = (value: unknown): TenantChanges => {
     throw new RequestError(400, 'Send "hostname", "associatedHostnames", "config" or "connection"');
   }
   return {
-    ...(hostname !== undefined && { hostname: validateHostname(hostname, '"hostname"') }),
-    ...(associatedHostnames !== undefined && {
-      associatedHostnames: validateHostnames(associatedHostnames, '"associatedHostnames"'),
+    ...(hostname !== undefined && {
+      hostname: checkField('hostname', () => validateHostname(hostname, '"hostname"')),
     }),
-    ...(config !== undefined && { config: validateConfig(config) }),
+    ...(associatedHostnames !== undefined && {
+      associatedHostnames: checkField('associatedHostnames', () =>
+        validateHostnames(associatedHostnames, '"associatedHostnames"')
+      ),
+    }),
+    ...(config !== undefined && { config: checkField('config', () => validateConfig(config)) }),
     ...(connection !== undefined && { connection: validateConnectionChanges(connection) }),
   };
 };

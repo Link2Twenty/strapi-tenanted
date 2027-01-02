@@ -1,6 +1,7 @@
 import { Field, TextInput } from '@strapi/design-system';
 
 // Hooks
+import { useFieldError } from '../utils/useFieldError';
 import { useTenantTranslate } from '../utils/useTenantTranslate';
 
 // Types
@@ -24,9 +25,16 @@ export const TextField = ({
   required = true,
 }: TextFieldProps) => {
   const { translate } = useTenantTranslate();
+  const error = useFieldError(name);
 
   return (
-    <Field.Root name={name} hint={hint && translate(hint)} required={required} width="100%">
+    <Field.Root
+      name={name}
+      hint={hint && translate(hint)}
+      error={error}
+      required={required}
+      width="100%"
+    >
       <Field.Label>{translate(label)}</Field.Label>
       <TextInput
         name={name}
@@ -36,6 +44,7 @@ export const TextField = ({
         required={required}
       />
       <Field.Hint />
+      <Field.Error />
     </Field.Root>
   );
 };

@@ -1,6 +1,8 @@
 import { Field, Textarea } from '@strapi/design-system';
+import { FieldError } from './TenantForm';
 
 // Hooks
+import { useFieldError } from '../utils/useFieldError';
 import { useTenantTranslate } from '../utils/useTenantTranslate';
 
 // Types
@@ -15,7 +17,7 @@ type SettingsFieldProps = {
 
 /**
  * Reads the field below from a form, if something was filled in
- * @throws {Error} with the given message if it isn't a JSON object
+ * @throws {FieldError} with the given message if it isn't a JSON object
  */
 export const readSettings = (form: FormData, message: string): Pick<TenantChanges, 'config'> => {
   const text = String(form.get('config') ?? '').trim();
@@ -28,13 +30,14 @@ export const readSettings = (form: FormData, message: string): Pick<TenantChange
   } catch {
     // The message below says the same
   }
-  throw new Error(message);
+  throw new FieldError('config', message);
 };
 
 export const SettingsField = ({ hint, paths: all = [] }: SettingsFieldProps) => {
   // Those have checkboxes
   const paths = all.filter((path) => !path.startsWith('plugins.'));
   const { translate } = useTenantTranslate();
+  const error = useFieldError('config');
 
   return (
     <Field.Root
@@ -45,6 +48,7 @@ export const SettingsField = ({ hint, paths: all = [] }: SettingsFieldProps) => 
       ]
         .filter(Boolean)
         .join(' ')}
+      error={error}
       width="100%"
     >
       <Field.Label>{translate('form.settings')}</Field.Label>
@@ -56,6 +60,7 @@ export const SettingsField = ({ hint, paths: all = [] }: SettingsFieldProps) => 
         placeholder={'{ "admin": { "apiToken": { "salt": "..." } } }'}
       />
       <Field.Hint />
+      <Field.Error />
     </Field.Root>
   );
 };

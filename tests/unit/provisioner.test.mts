@@ -178,6 +178,26 @@ describe('Creating tenants', () => {
     assert.deepEqual(await app.rows('hostname'), []);
   });
 
+  it('says which field is wrong, so that a form can show it there', async () => {
+    const admin = { email: 'ann@acme.test', firstname: 'Ann', lastname: 'Lee' };
+    for (const [overrides, field] of [
+      [{ id: 'Acme' }, 'id'],
+      [{ id: 'control' }, 'id'],
+      [{ hostname: 'https://acme.test' }, 'hostname'],
+      [{ associatedHostnames: ['a b'] }, 'associatedHostnames'],
+      [{ config: [] }, 'config'],
+      [{ config: { server: { port: 80 } } }, 'config'],
+      [{ admin: { ...admin, email: 'ann' } }, 'admin.email'],
+      [{ admin: { ...admin, lastname: ' ' } }, 'admin.lastname'],
+      [{ admin: { ...admin, password: 'weak' } }, 'admin.password'],
+      // About more than one, or none of them
+      [{ other: 1 }, undefined],
+    ] as const) {
+      const error = await create('acme', overrides).catch((reason) => reason);
+      assert.deepEqual([error.status, error.field], [400, field], error.message);
+    }
+  });
+
   it('refuses an id, hostname or database that is taken', async () => {
     await create('acme');
     const taken = [
